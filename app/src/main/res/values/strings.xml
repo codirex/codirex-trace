@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Codirex Trace</string>
+
+    <!-- Main screen -->
+    <string name="search_hint">Search logs</string>
+    <string name="action_filter">Filter</string>
+    <string name="action_clear">Clear logs</string>
+    <string name="action_export">Export and share logs</string>
+    <string name="export_empty">No logs to export</string>
+    <string name="export_failed">Export failed</string>
+    <string name="export_share_title">Share logs</string>
+    <string name="export_subject">Codirex Trace logs</string>
+    <string name="scroll_to_latest">Jump to latest logs</string>
+    <string name="empty_waiting_title">Waiting for logs</string>
+    <string name="empty_waiting_body">Run an app that uses Codirex Trace and its logs will appear here.</string>
+    <string name="empty_connected_body">%d app(s) connected. Logs will appear here.</string>
+    <string name="empty_filtered_title">No matching logs</string>
+    <string name="empty_filtered_body">Try changing or resetting the filters.</string>
+
+    <!-- Filter sheet -->
+    <string name="filters">Filters</string>
+    <string name="reset">Reset</string>
+    <string name="level">Level</string>
+    <string name="apps">Apps</string>
+    <string name="no_apps_yet">No apps have connected yet.</string>
+
+    <!-- Log details sheet -->
+    <string name="info_time">Time</string>
+    <string name="info_process">Process</string>
+    <string name="info_process_value">PID %1$d  \u00B7  TID %2$d</string>
+    <string name="info_app">App</string>
+    <string name="info_message">Message</string>
+    <string name="info_log">Log</string>
+    <string name="copy_message">Copy message</string>
+    <string name="copy_log">Copy log</string>
+    <string name="copied">Copied</string>
+
+    <!-- Service / notification -->
+    <string name="notif_channel">Trace listener</string>
+    <string name="notif_listening">Listening for apps on port %d</string>
+    <string name="notif_connected">%d app(s) connected</string>
+    <string name="notif_stop">Stop</string>
+    <string name="port_unavailable">Can\'t listen on port %d. Is another app using it?</string>
+</resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Loopback socket to the Codirex Trace viewer. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Lets the SDK see/start the viewer on Android 11+ (package visibility). -->
+    <queries>
+        <package android:name="org.codirex.trace.viewer" />
+    </queries>
+
+    <application>
+        <!-- Starts the SDK automatically at app launch; no code needed in the host app. -->
+        <provider
+            android:name="org.codirex.trace.sdk.TraceInitProvider"
+            android:authorities="${applicationId}.codirex-trace-init"
+            android:exported="false"
+            android:initOrder="100" />
+    </application>
+</manifest>

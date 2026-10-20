@@ -1,0 +1,105 @@
+package org.codirex.trace.viewer.ui.adapter;
+
+import android.view.LayoutInflater;
+import android.view.ViewGroup;
+
+import androidx.annotation.NonNull;
+import androidx.core.view.ViewCompat;
+import androidx.recyclerview.widget.RecyclerView;
+
+import org.codirex.trace.sdk.model.LogEntry;
+import org.codirex.trace.viewer.data.LogItem;
+import org.codirex.trace.viewer.databinding.ItemLogBinding;
+import org.codirex.trace.viewer.ui.util.LevelStyle;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Reads straight from the ViewModel's list (no copies). It only ever reports what {@link #sync}
+ * has told RecyclerView about, so mutating the list never desynchronises the view.
+ */
+public class LogAdapter extends RecyclerView.Adapter<LogAdapter.LogViewHolder> {
+
+    public interface OnLogClickListener {
+        void onLogClick(@NonNull LogItem item);
+    }
+
+    private static final SimpleDateFormat TIME = new SimpleDateFormat("HH:mm:ss.SSS", Locale.US); // main thread only
+
+    private final List<LogItem> items;
+    private final OnLogClickListener listener;
+    private int shownCount;
+    private int seenResetVersion = -1;
+
+    public LogAdapter(@NonNull List<LogItem> items, @NonNull OnLogClickListener listener) {
+        this.items = items;
+        this.listener = listener;
+        setHasStableIds(true);
+    }
+
+    /** @return true when the list was replaced (filter changed, cleared, trimmed) rather than appended to. */
+    public boolean sync(int resetVersion) {
+        int size = items.size();
+        if (resetVersion != seenResetVersion || size < shownCount) {
+            seenResetVersion = resetVersion;
+            shownCount = size;
+            notifyDataSetChanged();
+            return true;
+        }
+        if (size > shownCount) {
+            int start = shownCount;
+            shownCount = size;
+            notifyItemRangeInserted(start, size - start);
+        }
+        return false;
+    }
+
+    @NonNull
+    @Override
+    public LogViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        ItemLogBinding vb = ItemLogBinding.inflate(LayoutInflater.from(parent.getContext()), parent, false);
+        return new LogViewHolder(vb, items, listener);
+    }
+
+    @Override
+    public void onBindViewHolder(@NonNull LogViewHolder holder, int position) {
+        holder.bind(items.get(position));
+    }
+
+    @Override
+    public int getItemCount() {
+        return Math.min(shownCount, items.size());
+    }
+
+    @Override
+    public long getItemId(int position) {
+        return items.get(position).id;
+    }
+
+    public static class LogViewHolder extends RecyclerView.ViewHolder {
+
+        private final ItemLogBinding vb;
+
+        public LogViewHolder(ItemLogBinding vb, List<LogItem> items, OnLogClickListener listener) {
+            super(vb.getRoot());
+            this.vb = vb;
+            vb.getRoot().setOnClickListener(v -> {
+                int pos = getBindingAdapterPosition();
+                if (pos != RecyclerView.NO_POSITION && pos < items.size()) listener.onLogClick(items.get(pos));
+            });
+        }
+
+        void bind(LogItem item) {
+            LogEntry e = item.entry;
+            vb.tvLevel.setText(String.valueOf(e.levelLetter()));
+            vb.tvLevel.setTextColor(LevelStyle.onColor(e.level()));
+            ViewCompat.setBackgroundTintList(vb.vLevelBg, LevelStyle.tint(e.level()));
+            vb.tvMessage.setText(e.message());
+            vb.tvInfo.setText(String.format(Locale.US, "%s  \u00B7  %s  \u00B7  %d/%d",
+                    TIME.format(new Date(e.timestampMillis())), e.tag(), e.pid(), e.tid()));
+        }
+    }
+}
