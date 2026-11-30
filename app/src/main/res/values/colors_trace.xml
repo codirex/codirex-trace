@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Redesign palette (light). Night variants live in values-night/colors_trace.xml. -->
+<resources>
+    <color name="trace_primary">#0F766E</color>
+    <color name="trace_on_primary">#FFFFFF</color>
+    <color name="trace_primary_container">#CDF5EE</color>
+    <color name="trace_on_primary_container">#0A4F49</color>
+    <color name="trace_secondary_container">#CDF5EE</color>
+    <color name="trace_on_secondary_container">#0F766E</color>
+    <color name="trace_background">#F4F6F9</color>
+    <color name="trace_surface">#F4F6F9</color>
+    <color name="trace_on_surface">#10151C</color>
+    <color name="trace_surface_variant">#E9EDF2</color>
+    <color name="trace_on_surface_variant">#586373</color>
+    <color name="trace_outline">#8A94A3</color>
+    <color name="trace_outline_variant">#D3D9E1</color>
+    <color name="trace_surface_low">#FFFFFF</color>
+    <color name="trace_surface_container">#FFFFFF</color>
+    <color name="trace_surface_high">#E9EDF2</color>
+    <color name="trace_surface_highest">#E1E6EC</color>
+    <color name="trace_live">#16A34A</color>
+</resources>
