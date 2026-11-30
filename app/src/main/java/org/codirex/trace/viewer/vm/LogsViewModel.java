@@ -70,6 +70,9 @@ public class LogsViewModel extends ViewModel implements LogRepository.Listener {
 
     public void setLevel(int level, boolean on) { apply(filter.withLevel(level, on)); }
 
+    /** Clears every level selection in one pass (the "All" chip). */
+    public void clearLevels() { apply(filter.withoutLevels()); }
+
     public void setPackage(String packageName, boolean on) { apply(filter.withPackage(packageName, on)); }
 
     public void resetSheetFilters() { apply(filter.withoutSheetFilters()); }
