@@ -39,6 +39,7 @@ import org.codirex.trace.sdk.protocol.Protocol;
 import org.codirex.trace.viewer.R;
 import org.codirex.trace.viewer.data.LogFilter;
 import org.codirex.trace.viewer.data.LogItem;
+import org.codirex.trace.viewer.data.LogRepository;
 import org.codirex.trace.viewer.databinding.ActivityMainBinding;
 import org.codirex.trace.viewer.export.LogExporter;
 import org.codirex.trace.viewer.service.TraceService;
@@ -50,6 +51,7 @@ import org.codirex.trace.viewer.ui.util.LevelStyle;
 import org.codirex.trace.viewer.vm.LogsViewModel;
 import org.codirex.trace.viewer.vm.MainViewModel;
 
+import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -67,6 +69,7 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
 
     private Chip allChip;
     private final Map<Integer, Chip> quickChips = new LinkedHashMap<>();
+    private final NumberFormat numberFormat = NumberFormat.getIntegerInstance();
 
     private final ActivityResultLauncher<String> notificationPermission =
             registerForActivityResult(
@@ -185,6 +188,7 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
 
     private void setUpActions() {
         vb.actionFilters.setOnClickListener(v -> FilterSheet.show(getSupportFragmentManager()));
+        vb.actionPause.setOnClickListener(v -> logsVm.setPaused(!logsVm.isPaused()));
         vb.actionExport.setOnClickListener(v -> exportLogs());
         vb.actionClear.setOnClickListener(v -> mainVm.clearLogs());
     }
@@ -267,6 +271,15 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
                             bindQuickChips(filter);
                             updateEmptyState();
                         });
+        logsVm.getPaused()
+                .observe(
+                        this,
+                        paused -> {
+                            updatePauseAction();
+                            updateStatus();
+                        });
+        logsVm.getPending().observe(this, n -> updateStatus());
+        mainVm.getLevelCounts().observe(this, this::bindCounts);
         mainVm.getConnectedCount()
                 .observe(
                         this,
@@ -320,6 +333,24 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
                 ColorStateList.valueOf(MaterialColors.getColor(vb.actionFiltersIcon, attr)));
     }
 
+    /** Pause turns into Resume (and lights up) while the list is frozen. */
+    private void updatePauseAction() {
+        boolean paused = logsVm.isPaused();
+        vb.actionPausePill.setActivated(paused);
+        vb.actionPauseIcon.setImageResource(paused ? R.drawable.ic_play : R.drawable.ic_pause);
+        vb.actionPauseLabel.setText(
+                paused ? R.string.action_resume_short : R.string.action_pause_short);
+        vb.actionPause.setContentDescription(
+                getString(paused ? R.string.action_resume : R.string.action_pause));
+        int attr =
+                paused
+                        ? com.google.android.material.R.attr.colorOnSecondaryContainer
+                        : com.google.android.material.R.attr.colorOnSurface;
+        ImageViewCompat.setImageTintList(
+                vb.actionPauseIcon,
+                ColorStateList.valueOf(MaterialColors.getColor(vb.actionPauseIcon, attr)));
+    }
+
     private void bindQuickChips(@NonNull LogFilter filter) {
         if (allChip == null) return;
         allChip.setChecked(filter.levelMask == 0);
@@ -328,7 +359,20 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
         }
     }
 
-    /** The pill next to the title: live (apps connected), listening, or the server error. */
+    /** Shows how many logs there are per level (and in total) on the quick chips. */
+    private void bindCounts(@NonNull int[] counts) {
+        if (allChip == null || counts.length <= LogRepository.COUNT_TOTAL) return;
+        allChip.setText(
+                getString(R.string.chip_all)
+                        + "  "
+                        + numberFormat.format(counts[LogRepository.COUNT_TOTAL]));
+        for (Map.Entry<Integer, Chip> e : quickChips.entrySet()) {
+            int level = e.getKey();
+            e.getValue().setText(LevelStyle.name(level) + "  " + numberFormat.format(counts[level]));
+        }
+    }
+
+    /** The pill next to the title: error, paused, live (apps connected) or listening. */
     private void updateStatus() {
         String error = mainVm.getServerError().getValue();
         Integer connected = mainVm.getConnectedCount().getValue();
@@ -339,6 +383,10 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
         if (error != null) {
             text = getString(R.string.status_error);
             color = MaterialColors.getColor(vb.tvStatus, androidx.appcompat.R.attr.colorError);
+        } else if (logsVm.isPaused()) {
+            Integer pending = logsVm.getPending().getValue();
+            text = getString(R.string.status_paused, pending == null ? 0 : pending);
+            color = LevelStyle.fg(this, LogEntry.WARN);
         } else if (count > 0) {
             text = getResources().getQuantityString(R.plurals.status_live, count, count);
             color = ContextCompat.getColor(this, R.color.trace_live);
