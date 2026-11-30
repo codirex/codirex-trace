@@ -14,5 +14,8 @@ public class MainViewModel extends ViewModel {
 
     public LiveData<String> getServerError() { return repo.serverError(); }
 
+    /** Per-level and total log counts, see {@link LogRepository#levelCounts()}. */
+    public LiveData<int[]> getLevelCounts() { return repo.levelCounts(); }
+
     public void clearLogs() { repo.clear(); }
 }

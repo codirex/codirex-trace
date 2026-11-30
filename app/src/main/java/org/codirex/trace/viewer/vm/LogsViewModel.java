@@ -20,6 +20,9 @@ import java.util.concurrent.Executors;
  * Owns the filter and the filtered ("visible") list that adapters read from directly.
  * Adapters learn about changes through {@link #getChanges()} + {@link #getResetVersion()}:
  * same reset version means "only appended", a new one means "start over".
+ *
+ * <p>Pausing freezes that list: logs keep being stored by the repository, but nothing newer than
+ * the moment of the pause is shown until {@link #setPaused} is called with false.
  */
 public class LogsViewModel extends ViewModel implements LogRepository.Listener {
 
@@ -34,6 +37,8 @@ public class LogsViewModel extends ViewModel implements LogRepository.Listener {
     private final ArrayList<LogItem> visible = new ArrayList<>();
     private final MutableLiveData<LogFilter> filterLive = new MutableLiveData<>(LogFilter.NONE);
     private final MutableLiveData<Integer> changes = new MutableLiveData<>(0);
+    private final MutableLiveData<Boolean> pausedLive = new MutableLiveData<>(false);
+    private final MutableLiveData<Integer> pendingLive = new MutableLiveData<>(0);
     private final Runnable recomputeRunnable = this::recompute;
 
     private LogFilter filter = LogFilter.NONE;
@@ -41,6 +46,11 @@ public class LogsViewModel extends ViewModel implements LogRepository.Listener {
     private int changeCounter;
     private int generation;
     private boolean recomputing;
+
+    private boolean paused;
+    private long pausedUpToId;   // newest log id that may be shown while paused
+    private long lastKnownId;    // newest log id the repository has handed out
+    private int pendingWhilePaused; // matching logs that arrived since the pause
 
     public LogsViewModel() {
         repo.addListener(this);
@@ -56,6 +66,27 @@ public class LogsViewModel extends ViewModel implements LogRepository.Listener {
     public LogFilter getFilterValue() { return filter; }
     public LiveData<List<String>> getPackages() { return repo.packages(); }
     public int getTotalCount() { return repo.size(); }
+
+    public boolean isPaused() { return paused; }
+    public LiveData<Boolean> getPaused() { return pausedLive; }
+    /** Logs matching the current filter that arrived while paused (0 when not paused). */
+    public LiveData<Integer> getPending() { return pendingLive; }
+
+    // ---- pause / resume ----
+
+    public void setPaused(boolean on) {
+        if (paused == on) return;
+        paused = on;
+        pendingWhilePaused = 0;
+        pendingLive.setValue(0);
+        pausedLive.setValue(on);
+        if (on) {
+            pausedUpToId = lastKnownId;
+        } else {
+            main.removeCallbacks(recomputeRunnable);
+            recompute(); // catch up with everything that arrived meanwhile
+        }
+    }
 
     // ---- filter changes (applied instantly, no "apply" step) ----
 
@@ -88,7 +119,19 @@ public class LogsViewModel extends ViewModel implements LogRepository.Listener {
 
     @Override
     public void onLogsAdded(List<LogItem> batch) {
+        if (!batch.isEmpty()) lastKnownId = batch.get(batch.size() - 1).id;
+
+        if (paused) { // keep the list frozen, just tell the UI how much it is missing
+            int n = 0;
+            for (LogItem item : batch) if (filter.matches(item)) n++;
+            if (n > 0) {
+                pendingWhilePaused += n;
+                pendingLive.setValue(pendingWhilePaused);
+            }
+            return;
+        }
         if (recomputing) return; // the pending recompute picks these up via repo.after()
+
         ArrayList<LogItem> add = null;
         for (LogItem item : batch) {
             if (filter.matches(item)) {
@@ -112,6 +155,8 @@ public class LogsViewModel extends ViewModel implements LogRepository.Listener {
         recomputing = false;
         visible.clear();
         resetVersion++;
+        pendingWhilePaused = 0;
+        pendingLive.setValue(0);
         notifyChanged();
     }
 
@@ -121,16 +166,22 @@ public class LogsViewModel extends ViewModel implements LogRepository.Listener {
         final int gen = ++generation;
         recomputing = true;
         final LogFilter f = filter;
+        final long cutoff = paused ? pausedUpToId : Long.MAX_VALUE;
         final List<LogItem> snapshot = repo.snapshot();
         final long lastId = snapshot.isEmpty() ? 0 : snapshot.get(snapshot.size() - 1).id;
+        if (lastId > lastKnownId) lastKnownId = lastId;
 
         worker.execute(() -> {
             ArrayList<LogItem> out = new ArrayList<>();
-            for (LogItem item : snapshot) if (f.matches(item)) out.add(item);
+            for (LogItem item : snapshot) if (item.id <= cutoff && f.matches(item)) out.add(item);
 
             main.post(() -> {
                 if (gen != generation) return; // superseded by a newer filter or a clear
-                for (LogItem item : repo.after(lastId)) if (f.matches(item)) out.add(item);
+                // Re-read the pause state: it may have been switched on while this ran.
+                long limit = paused ? pausedUpToId : Long.MAX_VALUE;
+                for (LogItem item : repo.after(lastId)) {
+                    if (item.id <= limit && f.matches(item)) out.add(item);
+                }
                 if (out.size() > MAX_VISIBLE) out.subList(0, out.size() - MAX_VISIBLE).clear();
 
                 visible.clear();

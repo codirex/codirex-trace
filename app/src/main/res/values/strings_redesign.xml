@@ -5,11 +5,16 @@
         <item quantity="other">Live \u00B7 %d apps</item>
     </plurals>
     <string name="status_listening">Listening \u00B7 :%d</string>
+    <string name="status_paused">Paused \u00B7 %d new</string>
     <string name="status_error">Port unavailable</string>
     <string name="chip_all">All</string>
     <string name="action_filters">Filters</string>
     <string name="action_export_short">Export</string>
     <string name="action_clear_short">Clear</string>
+    <string name="action_pause_short">Pause</string>
+    <string name="action_resume_short">Resume</string>
+    <string name="action_pause">Pause live logs</string>
+    <string name="action_resume">Resume live logs</string>
     <string name="jump_to_latest">Jump to latest</string>
     <string name="setup_file">app/build.gradle.kts</string>
     <string name="setup_snippet" translatable="false">plugins {\n    id(\"org.codirex.trace\") version \"1.0.0\"\n}</string>
