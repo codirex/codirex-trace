@@ -221,16 +221,12 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
         return chip;
     }
 
-    private boolean onExportClickGuard() {
-        return logsVm.getVisible().isEmpty();
-    }
-
     /**
      * Exports what's currently listed (so active filters and search apply) and opens the share
      * sheet.
      */
     private void exportLogs() {
-        if (onExportClickGuard()) {
+        if (logsVm.getVisible().isEmpty()) {
             Toast.makeText(this, R.string.export_empty, Toast.LENGTH_SHORT).show();
             return;
         }
@@ -342,7 +338,7 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
         int color;
         if (error != null) {
             text = getString(R.string.status_error);
-            color = MaterialColors.getColor(vb.tvStatus, com.google.android.material.R.attr.colorError);
+            color = MaterialColors.getColor(vb.tvStatus, androidx.appcompat.R.attr.colorError);
         } else if (count > 0) {
             text = getResources().getQuantityString(R.plurals.status_live, count, count);
             color = ContextCompat.getColor(this, R.color.trace_live);
