@@ -4,13 +4,13 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="?attr/selectableItemBackground"
     android:clickable="true"
     android:focusable="true"
-    android:paddingStart="12dp"
-    android:paddingTop="6dp"
-    android:paddingEnd="12dp"
-    android:paddingBottom="6dp">
+    android:foreground="?attr/selectableItemBackground"
+    android:paddingStart="16dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="16dp"
+    android:paddingBottom="8dp">
 
     <FrameLayout
         android:id="@+id/fl_level"
@@ -20,7 +20,7 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
-        <!-- rounded background, tinted with the level color -->
+        <!-- rounded background, softly tinted with the level color -->
         <View
             android:id="@+id/v_level_bg"
             android:layout_width="match_parent"
@@ -44,20 +44,20 @@
         android:layout_marginStart="10dp"
         android:ellipsize="end"
         android:fontFamily="monospace"
-        android:lineSpacingMultiplier="1.1"
+        android:lineSpacingMultiplier="1.15"
         android:maxLines="6"
         android:textColor="?attr/colorOnSurface"
-        android:textSize="13sp"
+        android:textSize="12.5sp"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toEndOf="@id/fl_level"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- time, tag, pid/tid -->
+    <!-- time, tag, app -->
     <TextView
         android:id="@+id/tv_info"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
+        android:layout_marginTop="3dp"
         android:ellipsize="end"
         android:maxLines="1"
         android:textColor="?attr/colorOnSurfaceVariant"
