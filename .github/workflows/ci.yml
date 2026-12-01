@@ -1,0 +1,50 @@
+name: CI
+
+# Builds the viewer on every push / pull request so UI changes are checked without cutting a release.
+on:
+  push:
+    branches-ignore:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build viewer (debug) + lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # JDK 21 only runs the tools: Android lint's parser needs the Java 21 API (it crashes on 17).
+      # The code is still compiled for Java 17 (see compileOptions in app/build.gradle.kts).
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug
+
+      - name: Lint
+        run: ./gradlew :app:lintDebug
+
+      - name: Upload debug APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: viewer-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn

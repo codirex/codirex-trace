@@ -4,7 +4,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.google.android.material.floatingactionbutton.FloatingActionButton;
+import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
 
 import org.codirex.trace.viewer.ui.adapter.LogAdapter;
 
@@ -21,11 +21,11 @@ public final class AutoScrollController {
 
     private final RecyclerView recycler;
     private final LogAdapter adapter;
-    @Nullable private final FloatingActionButton fab;
+    @Nullable private final ExtendedFloatingActionButton fab;
     private boolean autoScroll = true;
 
     public AutoScrollController(@NonNull RecyclerView recycler, @NonNull LogAdapter adapter,
-                                @Nullable FloatingActionButton fab) {
+                                @Nullable ExtendedFloatingActionButton fab) {
         this.recycler = recycler;
         this.adapter = adapter;
         this.fab = fab;

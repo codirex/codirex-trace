@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Redesign theme: keeps the generated AppTheme (light or night, resolved at runtime) and overrides its palette. -->
+<resources>
+    <style name="AppTheme.Trace" parent="AppTheme">
+        <item name="colorPrimary">@color/trace_primary</item>
+        <item name="colorOnPrimary">@color/trace_on_primary</item>
+        <item name="colorPrimaryContainer">@color/trace_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/trace_on_primary_container</item>
+        <item name="colorSecondaryContainer">@color/trace_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/trace_on_secondary_container</item>
+        <item name="android:colorBackground">@color/trace_background</item>
+        <item name="colorSurface">@color/trace_surface</item>
+        <item name="colorOnSurface">@color/trace_on_surface</item>
+        <item name="colorSurfaceVariant">@color/trace_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/trace_on_surface_variant</item>
+        <item name="colorOutline">@color/trace_outline</item>
+        <item name="colorOutlineVariant">@color/trace_outline_variant</item>
+        <item name="colorSurfaceContainerLow">@color/trace_surface_low</item>
+        <item name="colorSurfaceContainer">@color/trace_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/trace_surface_high</item>
+        <item name="colorSurfaceContainerHighest">@color/trace_surface_highest</item>
+    </style>
+</resources>

@@ -10,7 +10,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
-import android.view.MenuItem;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Toast;
 
@@ -20,20 +20,26 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.Insets;
-import androidx.core.view.MenuItemCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.widget.ImageViewCompat;
+import androidx.core.widget.TextViewCompat;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.chip.Chip;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.search.SearchView;
 
+import org.codirex.trace.sdk.model.LogEntry;
+import org.codirex.trace.sdk.protocol.Protocol;
 import org.codirex.trace.viewer.R;
 import org.codirex.trace.viewer.data.LogFilter;
 import org.codirex.trace.viewer.data.LogItem;
+import org.codirex.trace.viewer.data.LogRepository;
 import org.codirex.trace.viewer.databinding.ActivityMainBinding;
 import org.codirex.trace.viewer.export.LogExporter;
 import org.codirex.trace.viewer.service.TraceService;
@@ -41,10 +47,14 @@ import org.codirex.trace.viewer.ui.adapter.LogAdapter;
 import org.codirex.trace.viewer.ui.fragment.FilterSheet;
 import org.codirex.trace.viewer.ui.fragment.LogInfoSheet;
 import org.codirex.trace.viewer.ui.util.AutoScrollController;
+import org.codirex.trace.viewer.ui.util.LevelStyle;
 import org.codirex.trace.viewer.vm.LogsViewModel;
 import org.codirex.trace.viewer.vm.MainViewModel;
 
+import java.text.NumberFormat;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogClickListener {
 
@@ -56,6 +66,10 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
     private LogAdapter searchAdapter;
     private AutoScrollController mainScroll;
     private AutoScrollController searchScroll;
+
+    private Chip allChip;
+    private final Map<Integer, Chip> quickChips = new LinkedHashMap<>();
+    private final NumberFormat numberFormat = NumberFormat.getIntegerInstance();
 
     private final ActivityResultLauncher<String> notificationPermission =
             registerForActivityResult(
@@ -74,6 +88,8 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
         applyInsets();
         setUpLists();
         setUpSearch();
+        setUpActions();
+        setUpQuickChips();
         observeState();
         startListener();
     }
@@ -90,11 +106,14 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
                             insets.getInsets(
                                     WindowInsetsCompat.Type.systemBars()
                                             | WindowInsetsCompat.Type.displayCutout());
-                    vb.recycler.setPadding(bars.left, 0, bars.right, bars.bottom);
+                    // The bottom bar sits under the list and takes the bottom inset itself; the
+                    // search results have no bar below them, so they keep it.
+                    vb.recycler.setPadding(bars.left, 0, bars.right, 0);
                     vb.searchRecycler.setPadding(bars.left, 0, bars.right, bars.bottom);
+                    vb.bottomBar.setPadding(bars.left, 0, bars.right, bars.bottom);
                     ViewGroup.MarginLayoutParams lp =
                             (ViewGroup.MarginLayoutParams) vb.fabScrollDown.getLayoutParams();
-                    lp.bottomMargin = margin + bars.bottom;
+                    lp.bottomMargin = margin;
                     lp.setMarginEnd(margin + bars.right);
                     vb.fabScrollDown.setLayoutParams(lp);
                     return insets;
@@ -118,9 +137,6 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
     }
 
     private void setUpSearch() {
-        vb.searchBar.inflateMenu(R.menu.search_bar);
-        vb.searchBar.setOnMenuItemClickListener(this::onBarMenuItem);
-
         vb.searchView.setupWithSearchBar(vb.searchBar);
         vb.searchView
                 .getEditText()
@@ -154,6 +170,13 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
                     } else if (current == SearchView.TransitionState.SHOWN) {
                         searchScroll.jumpToBottom();
                     }
+                    // The search results take the whole screen, so the action bar steps aside.
+                    if (current == SearchView.TransitionState.SHOWN) {
+                        vb.bottomBar.setVisibility(View.GONE);
+                    } else if (current == SearchView.TransitionState.HIDING
+                            || current == SearchView.TransitionState.HIDDEN) {
+                        vb.bottomBar.setVisibility(View.VISIBLE);
+                    }
                 });
 
         String query = logsVm.getFilterValue().query; // restore after rotation
@@ -163,21 +186,43 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
         }
     }
 
-    private boolean onBarMenuItem(MenuItem item) {
-        int id = item.getItemId();
-        if (id == R.id.action_filter) {
-            FilterSheet.show(getSupportFragmentManager());
-            return true;
+    private void setUpActions() {
+        vb.actionFilters.setOnClickListener(v -> FilterSheet.show(getSupportFragmentManager()));
+        vb.actionPause.setOnClickListener(v -> logsVm.setPaused(!logsVm.isPaused()));
+        vb.actionExport.setOnClickListener(v -> exportLogs());
+        vb.actionClear.setOnClickListener(v -> mainVm.clearLogs());
+    }
+
+    /** Level chips under the search bar; they edit the same filter as the filter sheet. */
+    private void setUpQuickChips() {
+        allChip = newQuickChip(getString(R.string.chip_all));
+        allChip.setOnClickListener(
+                v -> {
+                    if (logsVm.getFilterValue().levelMask != 0) logsVm.clearLevels();
+                    else allChip.setChecked(true); // already showing everything
+                });
+        vb.chipsQuick.addView(allChip);
+
+        int[] levels = {LogEntry.DEBUG, LogEntry.INFO, LogEntry.WARN, LogEntry.ERROR};
+        for (int level : levels) {
+            Chip chip = newQuickChip(LevelStyle.name(level));
+            LevelStyle.styleChip(chip, level);
+            chip.setCheckedIconVisible(false);
+            chip.setChipIconResource(R.drawable.dot);
+            chip.setChipIconSize(8 * getResources().getDisplayMetrics().density);
+            chip.setChipIconTint(ColorStateList.valueOf(LevelStyle.fg(this, level)));
+            chip.setChipIconVisible(true);
+            chip.setOnClickListener(v -> logsVm.setLevel(level, chip.isChecked()));
+            vb.chipsQuick.addView(chip);
+            quickChips.put(level, chip);
         }
-        if (id == R.id.action_export) {
-            exportLogs();
-            return true;
-        }
-        if (id == R.id.action_clear) {
-            mainVm.clearLogs();
-            return true;
-        }
-        return false;
+        bindQuickChips(logsVm.getFilterValue());
+    }
+
+    private Chip newQuickChip(CharSequence text) {
+        Chip chip = (Chip) getLayoutInflater().inflate(R.layout.chip_filter, vb.chipsQuick, false);
+        chip.setText(text);
+        return chip;
     }
 
     /**
@@ -222,11 +267,33 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
                 .observe(
                         this,
                         filter -> {
-                            tintFilterIcon(filter);
+                            updateFilterAction(filter);
+                            bindQuickChips(filter);
                             updateEmptyState();
                         });
-        mainVm.getConnectedCount().observe(this, n -> updateEmptyState());
-        mainVm.getServerError().observe(this, e -> updateEmptyState());
+        logsVm.getPaused()
+                .observe(
+                        this,
+                        paused -> {
+                            updatePauseAction();
+                            updateStatus();
+                        });
+        logsVm.getPending().observe(this, n -> updateStatus());
+        mainVm.getLevelCounts().observe(this, this::bindCounts);
+        mainVm.getConnectedCount()
+                .observe(
+                        this,
+                        n -> {
+                            updateStatus();
+                            updateEmptyState();
+                        });
+        mainVm.getServerError()
+                .observe(
+                        this,
+                        e -> {
+                            updateStatus();
+                            updateEmptyState();
+                        });
     }
 
     private void startListener() {
@@ -253,20 +320,93 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
         updateEmptyState();
     }
 
-    private void tintFilterIcon(@NonNull LogFilter filter) {
-        MenuItem item = vb.searchBar.getMenu().findItem(R.id.action_filter);
-        if (item == null) return;
+    /** Highlights the Filters action while level or app filters from the sheet are active. */
+    private void updateFilterAction(@NonNull LogFilter filter) {
+        boolean active = filter.hasSheetFilters();
+        vb.actionFiltersPill.setActivated(active);
         int attr =
-                filter.hasSheetFilters()
-                        ? androidx.appcompat.R.attr.colorPrimary
-                        : com.google.android.material.R.attr.colorOnSurfaceVariant;
-        MenuItemCompat.setIconTintList(
-                item, ColorStateList.valueOf(MaterialColors.getColor(vb.searchBar, attr)));
+                active
+                        ? com.google.android.material.R.attr.colorOnSecondaryContainer
+                        : com.google.android.material.R.attr.colorOnSurface;
+        ImageViewCompat.setImageTintList(
+                vb.actionFiltersIcon,
+                ColorStateList.valueOf(MaterialColors.getColor(vb.actionFiltersIcon, attr)));
+    }
+
+    /** Pause turns into Resume (and lights up) while the list is frozen. */
+    private void updatePauseAction() {
+        boolean paused = logsVm.isPaused();
+        vb.actionPausePill.setActivated(paused);
+        vb.actionPauseIcon.setImageResource(paused ? R.drawable.ic_play : R.drawable.ic_pause);
+        vb.actionPauseLabel.setText(
+                paused ? R.string.action_resume_short : R.string.action_pause_short);
+        vb.actionPause.setContentDescription(
+                getString(paused ? R.string.action_resume : R.string.action_pause));
+        int attr =
+                paused
+                        ? com.google.android.material.R.attr.colorOnSecondaryContainer
+                        : com.google.android.material.R.attr.colorOnSurface;
+        ImageViewCompat.setImageTintList(
+                vb.actionPauseIcon,
+                ColorStateList.valueOf(MaterialColors.getColor(vb.actionPauseIcon, attr)));
+    }
+
+    private void bindQuickChips(@NonNull LogFilter filter) {
+        if (allChip == null) return;
+        allChip.setChecked(filter.levelMask == 0);
+        for (Map.Entry<Integer, Chip> e : quickChips.entrySet()) {
+            e.getValue().setChecked(filter.isLevelSelected(e.getKey()));
+        }
+    }
+
+    /** Shows how many logs there are per level (and in total) on the quick chips. */
+    private void bindCounts(@NonNull int[] counts) {
+        if (allChip == null || counts.length <= LogRepository.COUNT_TOTAL) return;
+        allChip.setText(
+                getString(R.string.chip_all)
+                        + "  "
+                        + numberFormat.format(counts[LogRepository.COUNT_TOTAL]));
+        for (Map.Entry<Integer, Chip> e : quickChips.entrySet()) {
+            int level = e.getKey();
+            e.getValue().setText(LevelStyle.name(level) + "  " + numberFormat.format(counts[level]));
+        }
+    }
+
+    /** The pill next to the title: error, paused, live (apps connected) or listening. */
+    private void updateStatus() {
+        String error = mainVm.getServerError().getValue();
+        Integer connected = mainVm.getConnectedCount().getValue();
+        int count = connected == null ? 0 : connected;
+
+        String text;
+        int color;
+        if (error != null) {
+            text = getString(R.string.status_error);
+            color = MaterialColors.getColor(vb.tvStatus, androidx.appcompat.R.attr.colorError);
+        } else if (logsVm.isPaused()) {
+            Integer pending = logsVm.getPending().getValue();
+            text = getString(R.string.status_paused, pending == null ? 0 : pending);
+            color = LevelStyle.fg(this, LogEntry.WARN);
+        } else if (count > 0) {
+            text = getResources().getQuantityString(R.plurals.status_live, count, count);
+            color = ContextCompat.getColor(this, R.color.trace_live);
+        } else {
+            text = getString(R.string.status_listening, Protocol.PORT);
+            color =
+                    MaterialColors.getColor(
+                            vb.tvStatus, com.google.android.material.R.attr.colorOnSurfaceVariant);
+        }
+        vb.tvStatus.setText(text);
+        vb.tvStatus.setTextColor(color);
+        TextViewCompat.setCompoundDrawableTintList(vb.tvStatus, ColorStateList.valueOf(color));
+        ViewCompat.setBackgroundTintList(
+                vb.tvStatus, ColorStateList.valueOf(ColorUtils.setAlphaComponent(color, 0x24)));
     }
 
     private void updateEmptyState() {
         boolean empty = logsVm.getVisible().isEmpty();
-        vb.emptyState.setVisibility(empty ? android.view.View.VISIBLE : android.view.View.GONE);
+        vb.emptyState.setVisibility(empty ? View.VISIBLE : View.GONE);
+        vb.cardSetup.setVisibility(View.GONE);
         if (!empty) return;
 
         LogFilter filter = logsVm.getFilterValue();
@@ -284,6 +424,7 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
             vb.tvEmptyBody.setText(getString(R.string.empty_connected_body, connected));
         } else {
             vb.tvEmptyBody.setText(R.string.empty_waiting_body);
+            vb.cardSetup.setVisibility(View.VISIBLE); // nothing connected yet: show how to hook up
         }
     }
 

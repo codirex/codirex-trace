@@ -76,8 +76,8 @@ public class LogInfoSheet extends BottomSheetDialogFragment {
         char letter = new LogEntry(ts, pid, tid, level, tag, message).levelLetter();
 
         vb.tvLevel.setText(String.valueOf(letter));
-        vb.tvLevel.setTextColor(LevelStyle.onColor(level));
-        ViewCompat.setBackgroundTintList(vb.vLevelBg, LevelStyle.tint(level));
+        vb.tvLevel.setTextColor(LevelStyle.fg(requireContext(), level));
+        ViewCompat.setBackgroundTintList(vb.vLevelBg, LevelStyle.softTint(requireContext(), level));
         vb.tvTag.setText(tag);
         vb.tvLevelName.setText(LevelStyle.name(level));
         vb.tvTime.setText(time);

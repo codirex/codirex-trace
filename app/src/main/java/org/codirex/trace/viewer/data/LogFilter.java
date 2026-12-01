@@ -41,6 +41,11 @@ public final class LogFilter {
         return new LogFilter(mask, packages, query);
     }
 
+    /** Drops every level selection (the "All" chip) but keeps apps and the search text. */
+    public LogFilter withoutLevels() {
+        return new LogFilter(0, packages, query);
+    }
+
     public LogFilter withPackage(String pkg, boolean on) {
         Set<String> next = new HashSet<>(packages);
         if (on) next.add(pkg); else next.remove(pkg);

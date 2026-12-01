@@ -1,5 +1,6 @@
 package org.codirex.trace.viewer.ui.adapter;
 
+import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.ViewGroup;
 
@@ -94,12 +95,15 @@ public class LogAdapter extends RecyclerView.Adapter<LogAdapter.LogViewHolder> {
 
         void bind(LogItem item) {
             LogEntry e = item.entry;
+            Context ctx = vb.getRoot().getContext();
+            int level = e.level();
             vb.tvLevel.setText(String.valueOf(e.levelLetter()));
-            vb.tvLevel.setTextColor(LevelStyle.onColor(e.level()));
-            ViewCompat.setBackgroundTintList(vb.vLevelBg, LevelStyle.tint(e.level()));
+            vb.tvLevel.setTextColor(LevelStyle.fg(ctx, level));
+            ViewCompat.setBackgroundTintList(vb.vLevelBg, LevelStyle.softTint(ctx, level));
+            vb.getRoot().setBackgroundColor(LevelStyle.rowBackground(ctx, level));
             vb.tvMessage.setText(e.message());
-            vb.tvInfo.setText(String.format(Locale.US, "%s  \u00B7  %s  \u00B7  %d/%d",
-                    TIME.format(new Date(e.timestampMillis())), e.tag(), e.pid(), e.tid()));
+            vb.tvInfo.setText(String.format(Locale.US, "%s \u00B7 %s \u00B7 %s",
+                    TIME.format(new Date(e.timestampMillis())), e.tag(), item.packageName));
         }
     }
 }

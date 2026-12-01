@@ -9,6 +9,7 @@ import androidx.lifecycle.MutableLiveData;
 import org.codirex.trace.sdk.model.LogEntry;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.TreeSet;
@@ -26,6 +27,10 @@ public final class LogRepository {
         void onLogsAdded(List<LogItem> batch);
         void onLogsCleared();
     }
+
+    /** Index of the overall count in the array published by {@link #levelCounts()}. */
+    public static final int COUNT_TOTAL = 8;
+    private static final int COUNT_SLOTS = 9;
 
     private static final int MAX_STORED = 50_000;
     private static final int TRIM_CHUNK = 5_000;
@@ -53,12 +58,14 @@ public final class LogRepository {
     private final AtomicBoolean drainScheduled = new AtomicBoolean();
     private final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
     private final ArrayList<LogItem> all = new ArrayList<>(); // main thread only
+    private final int[] levelCounts = new int[8];              // main thread only, indexed by log priority
     private long nextId = 1;                                   // main thread only
 
     private final TreeSet<String> knownPackages = new TreeSet<>();
     private final MutableLiveData<List<String>> packages = new MutableLiveData<>(Collections.emptyList());
     private final MutableLiveData<Integer> connected = new MutableLiveData<>(0);
     private final MutableLiveData<String> serverError = new MutableLiveData<>(null);
+    private final MutableLiveData<int[]> counts = new MutableLiveData<>(new int[COUNT_SLOTS]);
 
     private final Runnable drain = this::drainPending;
 
@@ -89,6 +96,12 @@ public final class LogRepository {
     public LiveData<Integer> connectedCount() { return connected; }
     public LiveData<String> serverError() { return serverError; }
 
+    /**
+     * How many stored logs there are per level (indexed by android.util.Log priority) and, at
+     * {@link #COUNT_TOTAL}, in total. A fresh array is published on every change.
+     */
+    public LiveData<int[]> levelCounts() { return counts; }
+
     // ---- main thread ----
 
     public void addListener(Listener l) { listeners.add(l); }
@@ -111,6 +124,8 @@ public final class LogRepository {
     public void clear() {
         pending.clear();
         all.clear();
+        Arrays.fill(levelCounts, 0);
+        publishCounts();
         for (Listener l : listeners) l.onLogsCleared();
     }
 
@@ -127,7 +142,22 @@ public final class LogRepository {
         if (batch.isEmpty()) return;
 
         all.addAll(batch);
-        if (all.size() > MAX_STORED + TRIM_CHUNK) all.subList(0, TRIM_CHUNK).clear();
+        for (LogItem item : batch) countLevel(item.entry.level(), 1);
+        if (all.size() > MAX_STORED + TRIM_CHUNK) {
+            for (int i = 0; i < TRIM_CHUNK; i++) countLevel(all.get(i).entry.level(), -1);
+            all.subList(0, TRIM_CHUNK).clear();
+        }
+        publishCounts();
         for (Listener l : listeners) l.onLogsAdded(batch);
+    }
+
+    private void countLevel(int level, int delta) {
+        if (level >= 0 && level < levelCounts.length) levelCounts[level] += delta;
+    }
+
+    private void publishCounts() {
+        int[] out = Arrays.copyOf(levelCounts, COUNT_SLOTS);
+        out[COUNT_TOTAL] = all.size();
+        counts.setValue(out);
     }
 }
