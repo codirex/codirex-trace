@@ -28,6 +28,8 @@ public final class LogRepository {
         void onLogsCleared();
     }
 
+    /** Index of the number of crash / ANR lines in the array published by {@link #levelCounts()}. */
+    public static final int COUNT_EVENTS = 1;
     /** Index of the overall count in the array published by {@link #levelCounts()}. */
     public static final int COUNT_TOTAL = 8;
     private static final int COUNT_SLOTS = 9;
@@ -58,7 +60,7 @@ public final class LogRepository {
     private final AtomicBoolean drainScheduled = new AtomicBoolean();
     private final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
     private final ArrayList<LogItem> all = new ArrayList<>(); // main thread only
-    private final int[] levelCounts = new int[8];              // main thread only, indexed by log priority
+    private final int[] levelCounts = new int[8];              // main thread only: levels by priority, events at 1
     private long nextId = 1;                                   // main thread only
 
     private final TreeSet<String> knownPackages = new TreeSet<>();
@@ -97,8 +99,9 @@ public final class LogRepository {
     public LiveData<String> serverError() { return serverError; }
 
     /**
-     * How many stored logs there are per level (indexed by android.util.Log priority) and, at
-     * {@link #COUNT_TOTAL}, in total. A fresh array is published on every change.
+     * How many stored logs there are per level (indexed by android.util.Log priority), how many
+     * belong to crashes / ANRs (at {@link #COUNT_EVENTS}) and in total (at {@link #COUNT_TOTAL}).
+     * A fresh array is published on every change.
      */
     public LiveData<int[]> levelCounts() { return counts; }
 
@@ -142,17 +145,19 @@ public final class LogRepository {
         if (batch.isEmpty()) return;
 
         all.addAll(batch);
-        for (LogItem item : batch) countLevel(item.entry.level(), 1);
+        for (LogItem item : batch) count(item, 1);
         if (all.size() > MAX_STORED + TRIM_CHUNK) {
-            for (int i = 0; i < TRIM_CHUNK; i++) countLevel(all.get(i).entry.level(), -1);
+            for (int i = 0; i < TRIM_CHUNK; i++) count(all.get(i), -1);
             all.subList(0, TRIM_CHUNK).clear();
         }
         publishCounts();
         for (Listener l : listeners) l.onLogsAdded(batch);
     }
 
-    private void countLevel(int level, int delta) {
-        if (level >= 0 && level < levelCounts.length) levelCounts[level] += delta;
+    private void count(LogItem item, int delta) {
+        int level = item.entry.level();
+        if (level >= LogEntry.VERBOSE && level < levelCounts.length) levelCounts[level] += delta;
+        if (item.event != LogItem.EVENT_NONE) levelCounts[COUNT_EVENTS] += delta;
     }
 
     private void publishCounts() {
