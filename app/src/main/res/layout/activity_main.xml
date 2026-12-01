@@ -21,7 +21,7 @@
             android:stateListAnimator="@null"
             app:liftOnScroll="false">
 
-            <!-- title + connection status -->
+            <!-- title + connection status + about -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -29,7 +29,7 @@
                 android:orientation="horizontal"
                 android:paddingStart="20dp"
                 android:paddingTop="8dp"
-                android:paddingEnd="16dp"
+                android:paddingEnd="8dp"
                 android:paddingBottom="4dp"
                 app:layout_scrollFlags="scroll|enterAlways">
 
@@ -54,6 +54,15 @@
                     android:paddingEnd="10dp"
                     android:paddingBottom="4dp"
                     android:textAppearance="?attr/textAppearanceLabelLarge" />
+
+                <androidx.appcompat.widget.AppCompatImageButton
+                    android:id="@+id/btn_about"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/about_title"
+                    app:srcCompat="@drawable/ic_info"
+                    app:tint="?attr/colorOnSurfaceVariant" />
             </LinearLayout>
 
             <com.google.android.material.search.SearchBar
@@ -160,12 +169,13 @@
                             android:textAppearance="?attr/textAppearanceLabelMedium"
                             android:textColor="?attr/colorOnSurfaceVariant" />
 
+                        <!-- text is set in code: it carries the SDK version -->
                         <TextView
+                            android:id="@+id/tv_setup_snippet"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
                             android:fontFamily="monospace"
-                            android:text="@string/setup_snippet"
                             android:textColor="?attr/colorPrimary"
                             android:textIsSelectable="true"
                             android:textSize="12sp" />
