@@ -8,6 +8,7 @@
     <string name="status_paused">Paused \u00B7 %d new</string>
     <string name="status_error">Port unavailable</string>
     <string name="chip_all">All</string>
+    <string name="chip_events">Crash/ANR</string>
     <string name="action_filters">Filters</string>
     <string name="action_export_short">Export</string>
     <string name="action_clear_short">Clear</string>
@@ -17,5 +18,11 @@
     <string name="action_resume">Resume live logs</string>
     <string name="jump_to_latest">Jump to latest</string>
     <string name="setup_file">app/build.gradle.kts</string>
-    <string name="setup_snippet" translatable="false">plugins {\n    id(\"org.codirex.trace\") version \"1.0.0\"\n}</string>
+    <string name="setup_snippet" translatable="false">plugins {\n    id(\"org.codirex.trace\") version \"%1$s\"\n}</string>
+    <string name="about_title">About</string>
+    <string name="about_version">Version %1$s (%2$d)</string>
+    <string name="about_sdk">SDK %1$s</string>
+    <string name="about_port">Listening on 127.0.0.1:%1$d</string>
+    <string name="about_github">View on GitHub</string>
+    <string name="about_copy_info">Copy version info</string>
 </resources>

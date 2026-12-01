@@ -2,9 +2,11 @@ package org.codirex.trace.viewer.ui.adapter;
 
 import android.content.Context;
 import android.view.LayoutInflater;
+import android.view.View;
 import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.view.ViewCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -12,6 +14,7 @@ import org.codirex.trace.sdk.model.LogEntry;
 import org.codirex.trace.viewer.data.LogItem;
 import org.codirex.trace.viewer.databinding.ItemLogBinding;
 import org.codirex.trace.viewer.ui.util.LevelStyle;
+import org.codirex.trace.viewer.ui.util.MonoFont;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -100,7 +103,19 @@ public class LogAdapter extends RecyclerView.Adapter<LogAdapter.LogViewHolder> {
             vb.tvLevel.setText(String.valueOf(e.levelLetter()));
             vb.tvLevel.setTextColor(LevelStyle.fg(ctx, level));
             ViewCompat.setBackgroundTintList(vb.vLevelBg, LevelStyle.softTint(ctx, level));
-            vb.getRoot().setBackgroundColor(LevelStyle.rowBackground(ctx, level));
+
+            if (item.event != LogItem.EVENT_NONE) {
+                // Crash and ANR lines get a stronger wash and a bar on the left edge.
+                int accent = LevelStyle.fg(ctx, item.event == LogItem.EVENT_CRASH ? LogEntry.ERROR : LogEntry.WARN);
+                vb.vEventBar.setBackgroundColor(accent);
+                vb.vEventBar.setVisibility(View.VISIBLE);
+                vb.getRoot().setBackgroundColor(ColorUtils.setAlphaComponent(accent, 0x1F));
+            } else {
+                vb.vEventBar.setVisibility(View.GONE);
+                vb.getRoot().setBackgroundColor(LevelStyle.rowBackground(ctx, level));
+            }
+
+            vb.tvMessage.setTypeface(MonoFont.get());
             vb.tvMessage.setText(e.message());
             vb.tvInfo.setText(String.format(Locale.US, "%s \u00B7 %s \u00B7 %s",
                     TIME.format(new Date(e.timestampMillis())), e.tag(), item.packageName));
