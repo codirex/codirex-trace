@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModel;
 import org.codirex.trace.viewer.data.LogFilter;
 import org.codirex.trace.viewer.data.LogItem;
 import org.codirex.trace.viewer.data.LogRepository;
+import org.codirex.trace.viewer.store.FilterPrefs;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -23,6 +24,9 @@ import java.util.concurrent.Executors;
  *
  * <p>Pausing freezes that list: logs keep being stored by the repository, but nothing newer than
  * the moment of the pause is shown until {@link #setPaused} is called with false.
+ *
+ * <p>Hidden tags are a standing preference: they are restored when the app starts and saved
+ * whenever they change.
  */
 public class LogsViewModel extends ViewModel implements LogRepository.Listener {
 
@@ -53,6 +57,11 @@ public class LogsViewModel extends ViewModel implements LogRepository.Listener {
     private int pendingWhilePaused; // matching logs that arrived since the pause
 
     public LogsViewModel() {
+        FilterPrefs prefs = FilterPrefs.get();
+        if (prefs != null) {
+            filter = LogFilter.NONE.withHiddenTags(prefs.hiddenTags());
+            filterLive.setValue(filter);
+        }
         repo.addListener(this);
         recompute();
     }
@@ -65,6 +74,8 @@ public class LogsViewModel extends ViewModel implements LogRepository.Listener {
     public LiveData<LogFilter> getFilter() { return filterLive; }
     public LogFilter getFilterValue() { return filter; }
     public LiveData<List<String>> getPackages() { return repo.packages(); }
+    /** The most frequent tags of the live logs. */
+    public LiveData<List<String>> getTags() { return repo.tags(); }
     public int getTotalCount() { return repo.size(); }
 
     public boolean isPaused() { return paused; }
@@ -99,6 +110,9 @@ public class LogsViewModel extends ViewModel implements LogRepository.Listener {
         main.postDelayed(recomputeRunnable, QUERY_DEBOUNCE_MS);
     }
 
+    /** Treats the search text as a regular expression (or as plain text again). */
+    public void setRegex(boolean on) { apply(filter.withRegex(on)); }
+
     public void setLevel(int level, boolean on) { apply(filter.withLevel(level, on)); }
 
     /** Clears every level and event selection in one pass (the "All" chip). */
@@ -109,11 +123,26 @@ public class LogsViewModel extends ViewModel implements LogRepository.Listener {
 
     public void setPackage(String packageName, boolean on) { apply(filter.withPackage(packageName, on)); }
 
+    public void setTag(String tag, boolean on) { apply(filter.withTag(tag, on)); }
+
+    /** Shows this tag and nothing else. */
+    public void showOnlyTag(String tag) { apply(filter.withOnlyTag(tag)); }
+
+    public void setHiddenTag(String tag, boolean hidden) { apply(filter.withHiddenTag(tag, hidden)); }
+
     public void resetSheetFilters() { apply(filter.withoutSheetFilters()); }
 
+    /** Replaces the whole filter, e.g. with a saved one. */
+    public void applyFilter(LogFilter next) { apply(next); }
+
     private void apply(LogFilter next) {
+        boolean hiddenChanged = !next.hiddenTags.equals(filter.hiddenTags);
         filter = next;
         filterLive.setValue(next);
+        if (hiddenChanged) {
+            FilterPrefs prefs = FilterPrefs.get();
+            if (prefs != null) prefs.setHiddenTags(next.hiddenTags);
+        }
         main.removeCallbacks(recomputeRunnable);
         recompute();
     }

@@ -1,10 +1,8 @@
 name: CI
 
-# Builds the viewer on every push / pull request so UI changes are checked without cutting a release.
+# Builds the viewer on every push (main included) and pull request, so changes are checked without cutting a release.
 on:
   push:
-    branches-ignore:
-      - main
   pull_request:
   workflow_dispatch:
 

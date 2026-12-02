@@ -11,7 +11,9 @@ import org.codirex.trace.sdk.model.LogEntry;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -52,6 +54,10 @@ public final class LogRepository {
     private static final int BATCH_DELAY_MS = 100;
     private static final int MAX_PER_DRAIN = 5_000;
 
+    private static final int MAX_TAGS = 2_000;
+    private static final int TOP_TAGS = 40;
+    private static final long TAGS_PUBLISH_MS = 1_000;
+
     private static final LogRepository INSTANCE = new LogRepository();
 
     public static LogRepository get() {
@@ -75,18 +81,22 @@ public final class LogRepository {
     private final ArrayList<LogItem> all = new ArrayList<>();  // main thread only: what the list shows
     private final ArrayList<LogItem> held = new ArrayList<>(); // main thread only: live logs while an archive is open
     private final int[] levelCounts = new int[8];              // main thread only: levels by priority, events at 1
+    private final HashMap<String, int[]> tagCounts = new HashMap<>(); // main thread only
     private final AtomicLong nextId = new AtomicLong(1);
     private volatile Sink sink;
     private boolean archive;                                   // main thread only
+    private boolean tagsPublishScheduled;                      // main thread only
 
     private final TreeSet<String> knownPackages = new TreeSet<>();
     private final MutableLiveData<List<String>> packages = new MutableLiveData<>(Collections.emptyList());
+    private final MutableLiveData<List<String>> tags = new MutableLiveData<>(Collections.emptyList());
     private final MutableLiveData<Integer> connected = new MutableLiveData<>(0);
     private final MutableLiveData<String> serverError = new MutableLiveData<>(null);
     private final MutableLiveData<int[]> counts = new MutableLiveData<>(new int[COUNT_SLOTS]);
     private final MutableLiveData<String> archiveInfo = new MutableLiveData<>(null);
 
     private final Runnable drain = this::drainPending;
+    private final Runnable publishTags = this::publishTagsNow;
 
     private LogRepository() {}
 
@@ -123,6 +133,9 @@ public final class LogRepository {
     public LiveData<List<String>> packages() { return packages; }
     public LiveData<Integer> connectedCount() { return connected; }
     public LiveData<String> serverError() { return serverError; }
+
+    /** The most frequent tags of the live logs (up to {@value #TOP_TAGS}), most frequent first. */
+    public LiveData<List<String>> tags() { return tags; }
 
     /**
      * How many shown logs there are per level (indexed by android.util.Log priority), how many
@@ -162,6 +175,10 @@ public final class LogRepository {
         all.clear();
         Arrays.fill(levelCounts, 0);
         publishCounts();
+        tagCounts.clear();
+        main.removeCallbacks(publishTags);
+        tagsPublishScheduled = false;
+        tags.setValue(Collections.emptyList());
         Sink s = sink;
         if (s != null) s.onClear();
         for (Listener l : listeners) l.onLogsCleared();
@@ -207,6 +224,7 @@ public final class LogRepository {
 
         Sink s = sink;
         if (s != null) s.onBatch(batch); // saved even while an archive is on screen
+        countTags(batch);
 
         if (archive) {
             held.addAll(batch);
@@ -240,5 +258,30 @@ public final class LogRepository {
         int[] out = Arrays.copyOf(levelCounts, COUNT_SLOTS);
         out[COUNT_TOTAL] = all.size();
         counts.setValue(out);
+    }
+
+    // ---- tags: counted per batch, published at most once a second ----
+
+    private void countTags(List<LogItem> batch) {
+        for (LogItem item : batch) {
+            String tag = item.entry.tag();
+            if (tag == null || tag.isEmpty()) continue;
+            int[] c = tagCounts.get(tag);
+            if (c != null) c[0]++;
+            else if (tagCounts.size() < MAX_TAGS) tagCounts.put(tag, new int[]{1});
+        }
+        if (!tagsPublishScheduled) {
+            tagsPublishScheduled = true;
+            main.postDelayed(publishTags, TAGS_PUBLISH_MS);
+        }
+    }
+
+    private void publishTagsNow() {
+        tagsPublishScheduled = false;
+        ArrayList<Map.Entry<String, int[]>> entries = new ArrayList<>(tagCounts.entrySet());
+        Collections.sort(entries, (a, b) -> Integer.compare(b.getValue()[0], a.getValue()[0]));
+        ArrayList<String> top = new ArrayList<>();
+        for (int i = 0; i < entries.size() && i < TOP_TAGS; i++) top.add(entries.get(i).getKey());
+        tags.setValue(top);
     }
 }
