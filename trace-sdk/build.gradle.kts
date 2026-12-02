@@ -32,6 +32,12 @@ android {
     }
 }
 
+dependencies {
+    // Only for TraceTree. compileOnly: the SDK does not bring Timber along; the class is used only by
+    // apps that already have Timber, and is never loaded in the others.
+    compileOnly(libs.timber)
+}
+
 mavenPublishing {
     coordinates(
         groupId = providers.gradleProperty("GROUP").get(),

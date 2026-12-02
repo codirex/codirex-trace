@@ -4,6 +4,7 @@ appcompat = "1.7.1"
 constraintlayout = "2.1.2"
 material = "1.14.0"
 room = "2.7.2"
+timber = "5.0.1"
 vanniktech-publish = "0.37.0"
 
 [libraries]
@@ -12,6 +13,7 @@ androidx-constraintlayout = { group = "androidx.constraintlayout", name = "const
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 android-material = { group = "com.google.android.material", name = "material", version.ref = "material" }
+timber = { group = "com.jakewharton.timber", name = "timber", version.ref = "timber" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

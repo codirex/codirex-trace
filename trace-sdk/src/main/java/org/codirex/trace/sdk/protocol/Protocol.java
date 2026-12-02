@@ -6,6 +6,11 @@ import org.codirex.trace.sdk.model.LogEntry;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 /**
  * Wire format shared by the SDK and the viewer: one JSON object per line (UTF-8, '\n' terminated).
  * Newlines inside messages are escaped by JSON, so a line is always exactly one frame.
@@ -14,6 +19,9 @@ import org.json.JSONObject;
  * ({@link #TOKEN_AUTHORITY}) for a token bound to its own package, and sends it in the hello frame.
  * The viewer only hands tokens to debuggable apps, and only for the caller's own package, so an
  * app cannot stream logs under another app's name.
+ *
+ * <p>A log frame may carry a {@code fields} object of string key-values (the Trace API's structured
+ * logs). It is optional, so older viewers simply ignore it.
  */
 public final class Protocol {
 
@@ -33,6 +41,11 @@ public final class Protocol {
 
     public static final String TYPE_HELLO = "hello";
     public static final String TYPE_LOG = "log";
+
+    // Limits applied when reading fields, so one frame can't make the viewer allocate without bound.
+    private static final int MAX_FIELDS = 32;
+    private static final int MAX_FIELD_KEY = 64;
+    private static final int MAX_FIELD_VALUE = 2_048;
 
     private Protocol() {}
 
@@ -61,15 +74,16 @@ public final class Protocol {
 
     public static String encodeLog(LogEntry entry) {
         try {
-            return new JSONObject()
+            JSONObject json = new JSONObject()
                     .put("type", TYPE_LOG)
                     .put("ts", entry.timestampMillis())
                     .put("pid", entry.pid())
                     .put("tid", entry.tid())
                     .put("level", entry.level())
                     .put("tag", entry.tag())
-                    .put("msg", entry.message())
-                    .toString();
+                    .put("msg", entry.message());
+            if (!entry.fields().isEmpty()) json.put("fields", new JSONObject(entry.fields()));
+            return json.toString();
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
@@ -84,6 +98,22 @@ public final class Protocol {
                 json.optInt("tid"),
                 json.optInt("level", LogEntry.INFO),
                 json.optString("tag"),
-                json.optString("msg"));
+                json.optString("msg"),
+                decodeFields(json.optJSONObject("fields")));
+    }
+
+    private static Map<String, String> decodeFields(JSONObject object) {
+        if (object == null || object.length() == 0) return Collections.emptyMap();
+        Map<String, String> fields = new LinkedHashMap<>();
+        Iterator<String> keys = object.keys();
+        while (keys.hasNext() && fields.size() < MAX_FIELDS) {
+            String key = keys.next();
+            fields.put(clip(key, MAX_FIELD_KEY), clip(object.optString(key), MAX_FIELD_VALUE));
+        }
+        return fields;
+    }
+
+    private static String clip(String s, int max) {
+        return s.length() <= max ? s : s.substring(0, max);
     }
 }
