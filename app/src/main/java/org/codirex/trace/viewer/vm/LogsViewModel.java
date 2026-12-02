@@ -163,6 +163,19 @@ public class LogsViewModel extends ViewModel implements LogRepository.Listener {
         notifyChanged();
     }
 
+    /** A saved session was opened or closed: the repository's list is a different one now. */
+    @Override
+    public void onLogsReplaced() {
+        if (paused) { // a frozen list makes no sense for a list that was just swapped
+            paused = false;
+            pendingWhilePaused = 0;
+            pendingLive.setValue(0);
+            pausedLive.setValue(false);
+        }
+        main.removeCallbacks(recomputeRunnable);
+        recompute();
+    }
+
     // ---- recompute off the main thread ----
 
     private void recompute() {
