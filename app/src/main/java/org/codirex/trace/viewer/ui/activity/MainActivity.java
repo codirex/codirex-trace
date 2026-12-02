@@ -15,6 +15,7 @@ import android.view.ViewGroup;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
@@ -44,9 +45,11 @@ import org.codirex.trace.viewer.data.LogRepository;
 import org.codirex.trace.viewer.databinding.ActivityMainBinding;
 import org.codirex.trace.viewer.export.LogExporter;
 import org.codirex.trace.viewer.service.TraceService;
+import org.codirex.trace.viewer.store.LogStore;
 import org.codirex.trace.viewer.ui.adapter.LogAdapter;
 import org.codirex.trace.viewer.ui.fragment.AboutSheet;
 import org.codirex.trace.viewer.ui.fragment.FilterSheet;
+import org.codirex.trace.viewer.ui.fragment.HistorySheet;
 import org.codirex.trace.viewer.ui.fragment.LogInfoSheet;
 import org.codirex.trace.viewer.ui.util.AutoScrollController;
 import org.codirex.trace.viewer.ui.util.LevelStyle;
@@ -57,9 +60,11 @@ import org.codirex.trace.viewer.vm.MainViewModel;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
-public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogClickListener {
+public class MainActivity extends AppCompatActivity
+        implements LogAdapter.OnLogClickListener, HistorySheet.Host {
 
     private ActivityMainBinding vb;
     private LogsViewModel logsVm;
@@ -75,6 +80,15 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
     private final Map<Integer, Chip> quickChips = new LinkedHashMap<>();
     private final NumberFormat numberFormat = NumberFormat.getIntegerInstance();
 
+    /** While a saved session is on screen, Back returns to the live logs instead of leaving the app. */
+    private final OnBackPressedCallback leaveArchive =
+            new OnBackPressedCallback(false) {
+                @Override
+                public void handleOnBackPressed() {
+                    mainVm.exitArchive();
+                }
+            };
+
     private final ActivityResultLauncher<String> notificationPermission =
             registerForActivityResult(
                     new ActivityResultContracts.RequestPermission(), granted -> {});
@@ -88,6 +102,8 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
 
         logsVm = new ViewModelProvider(this).get(LogsViewModel.class);
         mainVm = new ViewModelProvider(this).get(MainViewModel.class);
+
+        getOnBackPressedDispatcher().addCallback(this, leaveArchive);
 
         applyInsets();
         setUpLists();
@@ -122,6 +138,11 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
                     vb.recycler.setPadding(bars.left, 0, bars.right, 0);
                     vb.searchRecycler.setPadding(bars.left, 0, bars.right, bars.bottom);
                     vb.bottomBar.setPadding(bars.left, 0, bars.right, bars.bottom);
+                    vb.archiveBar.setPadding(
+                            vb.archiveBar.getPaddingLeft(),
+                            vb.archiveBar.getPaddingTop(),
+                            vb.archiveBar.getPaddingRight(),
+                            vb.archiveBar.getPaddingBottom());
                     ViewGroup.MarginLayoutParams lp =
                             (ViewGroup.MarginLayoutParams) vb.fabScrollDown.getLayoutParams();
                     lp.bottomMargin = margin;
@@ -200,9 +221,11 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
     private void setUpActions() {
         vb.actionFilters.setOnClickListener(v -> FilterSheet.show(getSupportFragmentManager()));
         vb.actionPause.setOnClickListener(v -> logsVm.setPaused(!logsVm.isPaused()));
-        vb.actionExport.setOnClickListener(v -> exportLogs());
+        vb.actionExport.setOnClickListener(v -> exportItems(new ArrayList<>(logsVm.getVisible())));
+        vb.actionHistory.setOnClickListener(v -> HistorySheet.show(getSupportFragmentManager()));
         vb.actionClear.setOnClickListener(v -> mainVm.clearLogs());
         vb.btnAbout.setOnClickListener(v -> AboutSheet.show(getSupportFragmentManager()));
+        vb.btnBackToLive.setOnClickListener(v -> mainVm.exitArchive());
     }
 
     /** Level chips under the search bar; they edit the same filter as the filter sheet. */
@@ -262,18 +285,42 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
         searchAdapter.notifyDataSetChanged();
     }
 
+    // ---- history (HistorySheet.Host) ----
+
+    @Override
+    public void onOpenSession(long id, @NonNull String title, int lineCount) {
+        LogStore.get()
+                .loadSession(
+                        id,
+                        items -> {
+                            String label =
+                                    lineCount > LogStore.MAX_OPEN
+                                            ? getString(
+                                                    R.string.archive_title_truncated,
+                                                    title,
+                                                    LogStore.MAX_OPEN)
+                                            : getString(R.string.archive_title, title);
+                            LogRepository.get().loadArchive(label, items);
+                        });
+    }
+
+    @Override
+    public void onExportSession(long id) {
+        LogStore.get().loadSession(id, this::exportItems);
+    }
+
     /**
-     * Exports what's currently listed (so active filters and search apply) and opens the share
+     * Exports the given lines (what's currently listed, or a saved session) and opens the share
      * sheet.
      */
-    private void exportLogs() {
-        if (logsVm.getVisible().isEmpty()) {
+    private void exportItems(@NonNull List<LogItem> items) {
+        if (items.isEmpty()) {
             Toast.makeText(this, R.string.export_empty, Toast.LENGTH_SHORT).show();
             return;
         }
         LogExporter.export(
                 this,
-                new ArrayList<>(logsVm.getVisible()),
+                items,
                 new LogExporter.Callback() {
                     @Override
                     public void onExported(@NonNull Uri uri, int count) {
@@ -317,6 +364,7 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
                         });
         logsVm.getPending().observe(this, n -> updateStatus());
         mainVm.getLevelCounts().observe(this, this::bindCounts);
+        mainVm.getArchiveInfo().observe(this, this::onArchiveChanged);
         mainVm.getConnectedCount()
                 .observe(
                         this,
@@ -355,6 +403,24 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
         mainScroll.onDataChanged(mainReset);
         if (vb.searchView.isShowing()) searchScroll.onDataChanged(searchReset);
         updateEmptyState();
+    }
+
+    /** A saved session is on screen (info is its title) or we are back to live logs (null). */
+    private void onArchiveChanged(String info) {
+        boolean archive = info != null;
+        vb.archiveBar.setVisibility(archive ? View.VISIBLE : View.GONE);
+        if (archive) vb.tvArchiveTitle.setText(info);
+        leaveArchive.setEnabled(archive);
+        // Pausing and clearing are about the live logs, which are not what is on screen.
+        setActionEnabled(vb.actionPause, !archive);
+        setActionEnabled(vb.actionClear, !archive);
+        updateStatus();
+        updateEmptyState();
+    }
+
+    private static void setActionEnabled(View action, boolean enabled) {
+        action.setEnabled(enabled);
+        action.setAlpha(enabled ? 1f : 0.4f);
     }
 
     /** Highlights the Filters action while level or app filters from the sheet are active. */
@@ -414,7 +480,7 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
                         + numberFormat.format(counts[LogRepository.COUNT_EVENTS]));
     }
 
-    /** The pill next to the title: error, paused, live (apps connected) or listening. */
+    /** The pill next to the title: error, saved session, paused, live (apps connected) or listening. */
     private void updateStatus() {
         String error = mainVm.getServerError().getValue();
         Integer connected = mainVm.getConnectedCount().getValue();
@@ -425,6 +491,11 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
         if (error != null) {
             text = getString(R.string.status_error);
             color = MaterialColors.getColor(vb.tvStatus, androidx.appcompat.R.attr.colorError);
+        } else if (mainVm.isArchive()) {
+            text = getString(R.string.status_archive);
+            color =
+                    MaterialColors.getColor(
+                            vb.tvStatus, com.google.android.material.R.attr.colorOnSurfaceVariant);
         } else if (logsVm.isPaused()) {
             Integer pending = logsVm.getPending().getValue();
             text = getString(R.string.status_paused, pending == null ? 0 : pending);
