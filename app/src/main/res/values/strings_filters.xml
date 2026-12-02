@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="regex">Regex</string>
+    <string name="regex_invalid">Invalid regex</string>
+    <string name="tags">Tags</string>
+    <string name="hidden_tags">Hidden tags</string>
+    <string name="saved_filters">Saved filters</string>
+    <string name="no_tags_yet">No tags yet.</string>
+    <string name="no_hidden_tags">None. Hide a tag from a log line\u2019s details.</string>
+    <string name="no_saved_filters">None yet.</string>
+    <string name="save_filter">Save current filter</string>
+    <string name="save_filter_title">Save filter</string>
+    <string name="save_filter_hint">Name</string>
+    <string name="save_filter_confirm">Save</string>
+    <string name="only_this_tag">Only this tag</string>
+    <string name="hide_this_tag">Hide this tag</string>
+</resources>
