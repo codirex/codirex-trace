@@ -101,8 +101,11 @@ public class LogsViewModel extends ViewModel implements LogRepository.Listener {
 
     public void setLevel(int level, boolean on) { apply(filter.withLevel(level, on)); }
 
-    /** Clears every level selection in one pass (the "All" chip). */
+    /** Clears every level and event selection in one pass (the "All" chip). */
     public void clearLevels() { apply(filter.withoutLevels()); }
+
+    /** Shows only the lines that belong to a crash or an ANR. */
+    public void setEventsOnly(boolean on) { apply(filter.withEventsOnly(on)); }
 
     public void setPackage(String packageName, boolean on) { apply(filter.withPackage(packageName, on)); }
 
@@ -160,6 +163,19 @@ public class LogsViewModel extends ViewModel implements LogRepository.Listener {
         notifyChanged();
     }
 
+    /** A saved session was opened or closed: the repository's list is a different one now. */
+    @Override
+    public void onLogsReplaced() {
+        if (paused) { // a frozen list makes no sense for a list that was just swapped
+            paused = false;
+            pendingWhilePaused = 0;
+            pendingLive.setValue(0);
+            pausedLive.setValue(false);
+        }
+        main.removeCallbacks(recomputeRunnable);
+        recompute();
+    }
+
     // ---- recompute off the main thread ----
 
     private void recompute() {
@@ -188,6 +204,13 @@ public class LogsViewModel extends ViewModel implements LogRepository.Listener {
                 visible.addAll(out);
                 recomputing = false;
                 resetVersion++;
+
+                if (paused) { // the filter may have changed: recount what is waiting behind the pause
+                    int waiting = 0;
+                    for (LogItem item : repo.after(pausedUpToId)) if (f.matches(item)) waiting++;
+                    pendingWhilePaused = waiting;
+                    pendingLive.setValue(waiting);
+                }
                 notifyChanged();
             });
         });

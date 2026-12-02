@@ -9,10 +9,15 @@ import org.json.JSONObject;
 /**
  * Wire format shared by the SDK and the viewer: one JSON object per line (UTF-8, '\n' terminated).
  * Newlines inside messages are escaped by JSON, so a line is always exactly one frame.
+ *
+ * <p>Protocol 2 adds authentication: before connecting, the SDK asks the viewer's token provider
+ * ({@link #TOKEN_AUTHORITY}) for a token bound to its own package, and sends it in the hello frame.
+ * The viewer only hands tokens to debuggable apps, and only for the caller's own package, so an
+ * app cannot stream logs under another app's name.
  */
 public final class Protocol {
 
-    public static final int VERSION = 1;
+    public static final int VERSION = 2;
 
     /** The viewer listens here (loopback only); the SDK connects to it. */
     public static final String HOST = "127.0.0.1";
@@ -21,13 +26,18 @@ public final class Protocol {
     public static final String VIEWER_PACKAGE = "org.codirex.trace.viewer";
     public static final String VIEWER_SERVICE = "org.codirex.trace.viewer.service.TraceService";
 
+    /** Content provider of the viewer that issues connection tokens (see {@link #METHOD_GET_TOKEN}). */
+    public static final String TOKEN_AUTHORITY = "org.codirex.trace.viewer.token";
+    public static final String METHOD_GET_TOKEN = "get_token";
+    public static final String KEY_TOKEN = "token";
+
     public static final String TYPE_HELLO = "hello";
     public static final String TYPE_LOG = "log";
 
     private Protocol() {}
 
     /** First frame on every new connection; identifies the app the following logs belong to. */
-    public static String encodeHello(String packageName, int pid, String sdkVersion) {
+    public static String encodeHello(String packageName, int pid, String sdkVersion, String token) {
         try {
             return new JSONObject()
                     .put("type", TYPE_HELLO)
@@ -35,12 +45,18 @@ public final class Protocol {
                     .put("package", packageName)
                     .put("pid", pid)
                     .put("sdk", sdkVersion)
+                    .put("token", token == null ? "" : token)
                     .put("device", Build.MANUFACTURER + " " + Build.MODEL)
                     .put("api", Build.VERSION.SDK_INT)
                     .toString();
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** Hello without a token, as sent by SDKs before protocol 2. */
+    public static String encodeHello(String packageName, int pid, String sdkVersion) {
+        return encodeHello(packageName, pid, sdkVersion, null);
     }
 
     public static String encodeLog(LogEntry entry) {

@@ -16,18 +16,33 @@ import java.util.TreeSet;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * In-memory store of every received log. Socket threads call {@link #post}; everything else
  * happens on the main thread. Incoming lines are batched (~100 ms) so a log flood doesn't flood the UI.
+ *
+ * <p>While a saved session is open ("archive mode") the list shows that session instead; live logs
+ * keep arriving (and keep being saved) and are put back when the archive is closed.
  */
 public final class LogRepository {
 
     public interface Listener {
         void onLogsAdded(List<LogItem> batch);
         void onLogsCleared();
+
+        /** The whole list was swapped (a saved session was opened or closed): start over from {@link #snapshot}. */
+        default void onLogsReplaced() {}
     }
 
+    /** Receives every batch of live logs, whether or not they are being shown (used to save history). */
+    public interface Sink {
+        void onBatch(List<LogItem> batch);
+        void onClear();
+    }
+
+    /** Index of the number of crash / ANR lines in the array published by {@link #levelCounts()}. */
+    public static final int COUNT_EVENTS = 1;
     /** Index of the overall count in the array published by {@link #levelCounts()}. */
     public static final int COUNT_TOTAL = 8;
     private static final int COUNT_SLOTS = 9;
@@ -57,15 +72,19 @@ public final class LogRepository {
     private final ConcurrentLinkedQueue<Pending> pending = new ConcurrentLinkedQueue<>();
     private final AtomicBoolean drainScheduled = new AtomicBoolean();
     private final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
-    private final ArrayList<LogItem> all = new ArrayList<>(); // main thread only
-    private final int[] levelCounts = new int[8];              // main thread only, indexed by log priority
-    private long nextId = 1;                                   // main thread only
+    private final ArrayList<LogItem> all = new ArrayList<>();  // main thread only: what the list shows
+    private final ArrayList<LogItem> held = new ArrayList<>(); // main thread only: live logs while an archive is open
+    private final int[] levelCounts = new int[8];              // main thread only: levels by priority, events at 1
+    private final AtomicLong nextId = new AtomicLong(1);
+    private volatile Sink sink;
+    private boolean archive;                                   // main thread only
 
     private final TreeSet<String> knownPackages = new TreeSet<>();
     private final MutableLiveData<List<String>> packages = new MutableLiveData<>(Collections.emptyList());
     private final MutableLiveData<Integer> connected = new MutableLiveData<>(0);
     private final MutableLiveData<String> serverError = new MutableLiveData<>(null);
     private final MutableLiveData<int[]> counts = new MutableLiveData<>(new int[COUNT_SLOTS]);
+    private final MutableLiveData<String> archiveInfo = new MutableLiveData<>(null);
 
     private final Runnable drain = this::drainPending;
 
@@ -92,15 +111,28 @@ public final class LogRepository {
         serverError.postValue(message);
     }
 
+    /** Reserves {@code count} consecutive ids (returns the first), for items built off the main thread. */
+    public long reserveIds(int count) {
+        return nextId.getAndAdd(count);
+    }
+
+    public void setSink(Sink sink) {
+        this.sink = sink;
+    }
+
     public LiveData<List<String>> packages() { return packages; }
     public LiveData<Integer> connectedCount() { return connected; }
     public LiveData<String> serverError() { return serverError; }
 
     /**
-     * How many stored logs there are per level (indexed by android.util.Log priority) and, at
-     * {@link #COUNT_TOTAL}, in total. A fresh array is published on every change.
+     * How many shown logs there are per level (indexed by android.util.Log priority), how many
+     * belong to crashes / ANRs (at {@link #COUNT_EVENTS}) and in total (at {@link #COUNT_TOTAL}).
+     * A fresh array is published on every change.
      */
     public LiveData<int[]> levelCounts() { return counts; }
+
+    /** Title of the saved session being shown, or null while showing live logs. */
+    public LiveData<String> archiveInfo() { return archiveInfo; }
 
     // ---- main thread ----
 
@@ -108,6 +140,8 @@ public final class LogRepository {
     public void removeListener(Listener l) { listeners.remove(l); }
 
     public int size() { return all.size(); }
+
+    public boolean isArchive() { return archive; }
 
     public List<LogItem> snapshot() { return new ArrayList<>(all); }
 
@@ -121,12 +155,42 @@ public final class LogRepository {
         return new ArrayList<>(all.subList(lo, all.size()));
     }
 
+    /** Clears the live logs. Ignored while a saved session is open: that one is not ours to clear. */
     public void clear() {
+        if (archive) return;
         pending.clear();
         all.clear();
         Arrays.fill(levelCounts, 0);
         publishCounts();
+        Sink s = sink;
+        if (s != null) s.onClear();
         for (Listener l : listeners) l.onLogsCleared();
+    }
+
+    /** Shows a saved session instead of the live logs; live logs are kept aside until {@link #exitArchive}. */
+    public void loadArchive(String title, List<LogItem> items) {
+        if (!archive) {
+            held.clear();
+            held.addAll(all);
+            archive = true;
+        }
+        all.clear();
+        all.addAll(items);
+        recount();
+        archiveInfo.setValue(title);
+        for (Listener l : listeners) l.onLogsReplaced();
+    }
+
+    /** Back to the live logs, including everything that arrived meanwhile. */
+    public void exitArchive() {
+        if (!archive) return;
+        archive = false;
+        all.clear();
+        all.addAll(held);
+        held.clear();
+        recount();
+        archiveInfo.setValue(null);
+        for (Listener l : listeners) l.onLogsReplaced();
     }
 
     private void drainPending() {
@@ -134,25 +198,42 @@ public final class LogRepository {
         ArrayList<LogItem> batch = new ArrayList<>();
         Pending p;
         while (batch.size() < MAX_PER_DRAIN && (p = pending.poll()) != null) {
-            batch.add(new LogItem(nextId++, p.packageName, p.entry));
+            batch.add(new LogItem(nextId.getAndIncrement(), p.packageName, p.entry));
         }
         if (!pending.isEmpty() && drainScheduled.compareAndSet(false, true)) {
             main.postDelayed(drain, BATCH_DELAY_MS);
         }
         if (batch.isEmpty()) return;
 
+        Sink s = sink;
+        if (s != null) s.onBatch(batch); // saved even while an archive is on screen
+
+        if (archive) {
+            held.addAll(batch);
+            if (held.size() > MAX_STORED + TRIM_CHUNK) held.subList(0, TRIM_CHUNK).clear();
+            return;
+        }
+
         all.addAll(batch);
-        for (LogItem item : batch) countLevel(item.entry.level(), 1);
+        for (LogItem item : batch) count(item, 1);
         if (all.size() > MAX_STORED + TRIM_CHUNK) {
-            for (int i = 0; i < TRIM_CHUNK; i++) countLevel(all.get(i).entry.level(), -1);
+            for (int i = 0; i < TRIM_CHUNK; i++) count(all.get(i), -1);
             all.subList(0, TRIM_CHUNK).clear();
         }
         publishCounts();
         for (Listener l : listeners) l.onLogsAdded(batch);
     }
 
-    private void countLevel(int level, int delta) {
-        if (level >= 0 && level < levelCounts.length) levelCounts[level] += delta;
+    private void recount() {
+        Arrays.fill(levelCounts, 0);
+        for (LogItem item : all) count(item, 1);
+        publishCounts();
+    }
+
+    private void count(LogItem item, int delta) {
+        int level = item.entry.level();
+        if (level >= LogEntry.VERBOSE && level < levelCounts.length) levelCounts[level] += delta;
+        if (item.event != LogItem.EVENT_NONE) levelCounts[COUNT_EVENTS] += delta;
     }
 
     private void publishCounts() {

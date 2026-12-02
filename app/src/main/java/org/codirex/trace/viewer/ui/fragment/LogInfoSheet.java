@@ -24,6 +24,7 @@ import org.codirex.trace.viewer.R;
 import org.codirex.trace.viewer.data.LogItem;
 import org.codirex.trace.viewer.databinding.SheetLogInfoBinding;
 import org.codirex.trace.viewer.ui.util.LevelStyle;
+import org.codirex.trace.viewer.ui.util.MonoFont;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -83,6 +84,7 @@ public class LogInfoSheet extends BottomSheetDialogFragment {
         vb.tvTime.setText(time);
         vb.tvProcess.setText(getString(R.string.info_process_value, pid, tid));
         vb.tvApp.setText(pkg);
+        vb.tvMessage.setTypeface(MonoFont.get());
         vb.tvMessage.setText(message);
 
         vb.btnCopyMessage.setOnClickListener(v -> copy(getString(R.string.info_message), message));

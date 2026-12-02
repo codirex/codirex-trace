@@ -21,7 +21,7 @@
             android:stateListAnimator="@null"
             app:liftOnScroll="false">
 
-            <!-- title + connection status -->
+            <!-- title + connection status + about -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -29,7 +29,7 @@
                 android:orientation="horizontal"
                 android:paddingStart="20dp"
                 android:paddingTop="8dp"
-                android:paddingEnd="16dp"
+                android:paddingEnd="8dp"
                 android:paddingBottom="4dp"
                 app:layout_scrollFlags="scroll|enterAlways">
 
@@ -54,6 +54,15 @@
                     android:paddingEnd="10dp"
                     android:paddingBottom="4dp"
                     android:textAppearance="?attr/textAppearanceLabelLarge" />
+
+                <androidx.appcompat.widget.AppCompatImageButton
+                    android:id="@+id/btn_about"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/about_title"
+                    app:srcCompat="@drawable/ic_info"
+                    app:tint="?attr/colorOnSurfaceVariant" />
             </LinearLayout>
 
             <com.google.android.material.search.SearchBar
@@ -160,12 +169,13 @@
                             android:textAppearance="?attr/textAppearanceLabelMedium"
                             android:textColor="?attr/colorOnSurfaceVariant" />
 
+                        <!-- text is set in code: it carries the SDK version -->
                         <TextView
+                            android:id="@+id/tv_setup_snippet"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
                             android:fontFamily="monospace"
-                            android:text="@string/setup_snippet"
                             android:textColor="?attr/colorPrimary"
                             android:textIsSelectable="true"
                             android:textSize="12sp" />
@@ -200,6 +210,38 @@
         </com.google.android.material.search.SearchView>
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 
+    <!-- shown while a saved session is on screen -->
+    <LinearLayout
+        android:id="@+id/archive_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/colorSecondaryContainer"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingTop="4dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="4dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tv_archive_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textAppearance="?attr/textAppearanceLabelLarge"
+            android:textColor="?attr/colorOnSecondaryContainer" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_back_to_live"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/archive_back" />
+    </LinearLayout>
+
     <!-- bottom actions -->
     <LinearLayout
         android:id="@+id/bottom_bar"
@@ -217,9 +259,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:paddingStart="8dp"
+            android:paddingStart="4dp"
             android:paddingTop="8dp"
-            android:paddingEnd="8dp"
+            android:paddingEnd="4dp"
             android:paddingBottom="12dp">
 
             <LinearLayout
@@ -327,6 +369,40 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:text="@string/action_export_short"
+                    android:textAppearance="?attr/textAppearanceLabelMedium"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/action_history"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:contentDescription="@string/action_history"
+                android:focusable="true"
+                android:gravity="center_horizontal"
+                android:orientation="vertical">
+
+                <FrameLayout
+                    android:layout_width="56dp"
+                    android:layout_height="32dp">
+
+                    <androidx.appcompat.widget.AppCompatImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        app:srcCompat="@drawable/ic_history"
+                        app:tint="?attr/colorOnSurface" />
+                </FrameLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/action_history_short"
                     android:textAppearance="?attr/textAppearanceLabelMedium"
                     android:textColor="?attr/colorOnSurfaceVariant" />
             </LinearLayout>

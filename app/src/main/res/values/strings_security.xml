@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_rate_limited">Rate limit: dropped %1$d log lines from %2$s (limit %3$d lines per second)</string>
+    <string name="notice_rejected_legacy">Rejected a connection from %1$s: its Codirex Trace SDK does not authenticate. Update the SDK in that app.</string>
+    <string name="notice_rejected_token">Rejected a connection claiming to be %1$s: invalid or missing token.</string>
+</resources>

@@ -15,6 +15,7 @@ import android.view.ViewGroup;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
@@ -34,6 +35,7 @@ import com.google.android.material.chip.Chip;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.search.SearchView;
 
+import org.codirex.trace.sdk.Trace;
 import org.codirex.trace.sdk.model.LogEntry;
 import org.codirex.trace.sdk.protocol.Protocol;
 import org.codirex.trace.viewer.R;
@@ -43,20 +45,26 @@ import org.codirex.trace.viewer.data.LogRepository;
 import org.codirex.trace.viewer.databinding.ActivityMainBinding;
 import org.codirex.trace.viewer.export.LogExporter;
 import org.codirex.trace.viewer.service.TraceService;
+import org.codirex.trace.viewer.store.LogStore;
 import org.codirex.trace.viewer.ui.adapter.LogAdapter;
+import org.codirex.trace.viewer.ui.fragment.AboutSheet;
 import org.codirex.trace.viewer.ui.fragment.FilterSheet;
+import org.codirex.trace.viewer.ui.fragment.HistorySheet;
 import org.codirex.trace.viewer.ui.fragment.LogInfoSheet;
 import org.codirex.trace.viewer.ui.util.AutoScrollController;
 import org.codirex.trace.viewer.ui.util.LevelStyle;
+import org.codirex.trace.viewer.ui.util.MonoFont;
 import org.codirex.trace.viewer.vm.LogsViewModel;
 import org.codirex.trace.viewer.vm.MainViewModel;
 
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
-public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogClickListener {
+public class MainActivity extends AppCompatActivity
+        implements LogAdapter.OnLogClickListener, HistorySheet.Host {
 
     private ActivityMainBinding vb;
     private LogsViewModel logsVm;
@@ -68,8 +76,18 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
     private AutoScrollController searchScroll;
 
     private Chip allChip;
+    private Chip eventsChip;
     private final Map<Integer, Chip> quickChips = new LinkedHashMap<>();
     private final NumberFormat numberFormat = NumberFormat.getIntegerInstance();
+
+    /** While a saved session is on screen, Back returns to the live logs instead of leaving the app. */
+    private final OnBackPressedCallback leaveArchive =
+            new OnBackPressedCallback(false) {
+                @Override
+                public void handleOnBackPressed() {
+                    mainVm.exitArchive();
+                }
+            };
 
     private final ActivityResultLauncher<String> notificationPermission =
             registerForActivityResult(
@@ -85,13 +103,22 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
         logsVm = new ViewModelProvider(this).get(LogsViewModel.class);
         mainVm = new ViewModelProvider(this).get(MainViewModel.class);
 
+        getOnBackPressedDispatcher().addCallback(this, leaveArchive);
+
         applyInsets();
         setUpLists();
         setUpSearch();
         setUpActions();
         setUpQuickChips();
+        setUpSetupSnippet();
         observeState();
         startListener();
+    }
+
+    @Override
+    protected void onDestroy() {
+        MonoFont.clearListener();
+        super.onDestroy();
     }
 
     // ---- setup ----
@@ -111,6 +138,11 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
                     vb.recycler.setPadding(bars.left, 0, bars.right, 0);
                     vb.searchRecycler.setPadding(bars.left, 0, bars.right, bars.bottom);
                     vb.bottomBar.setPadding(bars.left, 0, bars.right, bars.bottom);
+                    vb.archiveBar.setPadding(
+                            vb.archiveBar.getPaddingLeft(),
+                            vb.archiveBar.getPaddingTop(),
+                            vb.archiveBar.getPaddingRight(),
+                            vb.archiveBar.getPaddingBottom());
                     ViewGroup.MarginLayoutParams lp =
                             (ViewGroup.MarginLayoutParams) vb.fabScrollDown.getLayoutParams();
                     lp.bottomMargin = margin;
@@ -189,8 +221,11 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
     private void setUpActions() {
         vb.actionFilters.setOnClickListener(v -> FilterSheet.show(getSupportFragmentManager()));
         vb.actionPause.setOnClickListener(v -> logsVm.setPaused(!logsVm.isPaused()));
-        vb.actionExport.setOnClickListener(v -> exportLogs());
+        vb.actionExport.setOnClickListener(v -> exportItems(new ArrayList<>(logsVm.getVisible())));
+        vb.actionHistory.setOnClickListener(v -> HistorySheet.show(getSupportFragmentManager()));
         vb.actionClear.setOnClickListener(v -> mainVm.clearLogs());
+        vb.btnAbout.setOnClickListener(v -> AboutSheet.show(getSupportFragmentManager()));
+        vb.btnBackToLive.setOnClickListener(v -> mainVm.exitArchive());
     }
 
     /** Level chips under the search bar; they edit the same filter as the filter sheet. */
@@ -198,7 +233,8 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
         allChip = newQuickChip(getString(R.string.chip_all));
         allChip.setOnClickListener(
                 v -> {
-                    if (logsVm.getFilterValue().levelMask != 0) logsVm.clearLevels();
+                    LogFilter f = logsVm.getFilterValue();
+                    if (f.levelMask != 0 || f.eventsOnly) logsVm.clearLevels();
                     else allChip.setChecked(true); // already showing everything
                 });
         vb.chipsQuick.addView(allChip);
@@ -206,17 +242,28 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
         int[] levels = {LogEntry.DEBUG, LogEntry.INFO, LogEntry.WARN, LogEntry.ERROR};
         for (int level : levels) {
             Chip chip = newQuickChip(LevelStyle.name(level));
-            LevelStyle.styleChip(chip, level);
-            chip.setCheckedIconVisible(false);
-            chip.setChipIconResource(R.drawable.dot);
-            chip.setChipIconSize(8 * getResources().getDisplayMetrics().density);
-            chip.setChipIconTint(ColorStateList.valueOf(LevelStyle.fg(this, level)));
-            chip.setChipIconVisible(true);
+            styleDotChip(chip, level);
             chip.setOnClickListener(v -> logsVm.setLevel(level, chip.isChecked()));
             vb.chipsQuick.addView(chip);
             quickChips.put(level, chip);
         }
+
+        // Crashes and ANRs, whatever their level.
+        eventsChip = newQuickChip(getString(R.string.chip_events));
+        styleDotChip(eventsChip, LogEntry.ERROR);
+        eventsChip.setOnClickListener(v -> logsVm.setEventsOnly(eventsChip.isChecked()));
+        vb.chipsQuick.addView(eventsChip);
+
         bindQuickChips(logsVm.getFilterValue());
+    }
+
+    private void styleDotChip(Chip chip, int level) {
+        LevelStyle.styleChip(chip, level);
+        chip.setCheckedIconVisible(false);
+        chip.setChipIconResource(R.drawable.dot);
+        chip.setChipIconSize(8 * getResources().getDisplayMetrics().density);
+        chip.setChipIconTint(ColorStateList.valueOf(LevelStyle.fg(this, level)));
+        chip.setChipIconVisible(true);
     }
 
     private Chip newQuickChip(CharSequence text) {
@@ -225,18 +272,55 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
         return chip;
     }
 
+    /** The Gradle snippet shows the SDK version this viewer ships with, in the log font. */
+    private void setUpSetupSnippet() {
+        vb.tvSetupSnippet.setText(getString(R.string.setup_snippet, Trace.SDK_VERSION));
+        vb.tvSetupSnippet.setTypeface(MonoFont.get());
+        MonoFont.load(this, this::onMonoFontReady);
+    }
+
+    private void onMonoFontReady() {
+        vb.tvSetupSnippet.setTypeface(MonoFont.get());
+        mainAdapter.notifyDataSetChanged();
+        searchAdapter.notifyDataSetChanged();
+    }
+
+    // ---- history (HistorySheet.Host) ----
+
+    @Override
+    public void onOpenSession(long id, @NonNull String title, int lineCount) {
+        LogStore.get()
+                .loadSession(
+                        id,
+                        items -> {
+                            String label =
+                                    lineCount > LogStore.MAX_OPEN
+                                            ? getString(
+                                                    R.string.archive_title_truncated,
+                                                    title,
+                                                    LogStore.MAX_OPEN)
+                                            : getString(R.string.archive_title, title);
+                            LogRepository.get().loadArchive(label, items);
+                        });
+    }
+
+    @Override
+    public void onExportSession(long id) {
+        LogStore.get().loadSession(id, this::exportItems);
+    }
+
     /**
-     * Exports what's currently listed (so active filters and search apply) and opens the share
+     * Exports the given lines (what's currently listed, or a saved session) and opens the share
      * sheet.
      */
-    private void exportLogs() {
-        if (logsVm.getVisible().isEmpty()) {
+    private void exportItems(@NonNull List<LogItem> items) {
+        if (items.isEmpty()) {
             Toast.makeText(this, R.string.export_empty, Toast.LENGTH_SHORT).show();
             return;
         }
         LogExporter.export(
                 this,
-                new ArrayList<>(logsVm.getVisible()),
+                items,
                 new LogExporter.Callback() {
                     @Override
                     public void onExported(@NonNull Uri uri, int count) {
@@ -280,6 +364,7 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
                         });
         logsVm.getPending().observe(this, n -> updateStatus());
         mainVm.getLevelCounts().observe(this, this::bindCounts);
+        mainVm.getArchiveInfo().observe(this, this::onArchiveChanged);
         mainVm.getConnectedCount()
                 .observe(
                         this,
@@ -320,6 +405,24 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
         updateEmptyState();
     }
 
+    /** A saved session is on screen (info is its title) or we are back to live logs (null). */
+    private void onArchiveChanged(String info) {
+        boolean archive = info != null;
+        vb.archiveBar.setVisibility(archive ? View.VISIBLE : View.GONE);
+        if (archive) vb.tvArchiveTitle.setText(info);
+        leaveArchive.setEnabled(archive);
+        // Pausing and clearing are about the live logs, which are not what is on screen.
+        setActionEnabled(vb.actionPause, !archive);
+        setActionEnabled(vb.actionClear, !archive);
+        updateStatus();
+        updateEmptyState();
+    }
+
+    private static void setActionEnabled(View action, boolean enabled) {
+        action.setEnabled(enabled);
+        action.setAlpha(enabled ? 1f : 0.4f);
+    }
+
     /** Highlights the Filters action while level or app filters from the sheet are active. */
     private void updateFilterAction(@NonNull LogFilter filter) {
         boolean active = filter.hasSheetFilters();
@@ -353,13 +456,14 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
 
     private void bindQuickChips(@NonNull LogFilter filter) {
         if (allChip == null) return;
-        allChip.setChecked(filter.levelMask == 0);
+        allChip.setChecked(filter.levelMask == 0 && !filter.eventsOnly);
         for (Map.Entry<Integer, Chip> e : quickChips.entrySet()) {
             e.getValue().setChecked(filter.isLevelSelected(e.getKey()));
         }
+        eventsChip.setChecked(filter.eventsOnly);
     }
 
-    /** Shows how many logs there are per level (and in total) on the quick chips. */
+    /** Shows how many logs there are per level, in total and for crashes/ANRs on the quick chips. */
     private void bindCounts(@NonNull int[] counts) {
         if (allChip == null || counts.length <= LogRepository.COUNT_TOTAL) return;
         allChip.setText(
@@ -370,9 +474,13 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
             int level = e.getKey();
             e.getValue().setText(LevelStyle.name(level) + "  " + numberFormat.format(counts[level]));
         }
+        eventsChip.setText(
+                getString(R.string.chip_events)
+                        + "  "
+                        + numberFormat.format(counts[LogRepository.COUNT_EVENTS]));
     }
 
-    /** The pill next to the title: error, paused, live (apps connected) or listening. */
+    /** The pill next to the title: error, saved session, paused, live (apps connected) or listening. */
     private void updateStatus() {
         String error = mainVm.getServerError().getValue();
         Integer connected = mainVm.getConnectedCount().getValue();
@@ -383,6 +491,11 @@ public class MainActivity extends AppCompatActivity implements LogAdapter.OnLogC
         if (error != null) {
             text = getString(R.string.status_error);
             color = MaterialColors.getColor(vb.tvStatus, androidx.appcompat.R.attr.colorError);
+        } else if (mainVm.isArchive()) {
+            text = getString(R.string.status_archive);
+            color =
+                    MaterialColors.getColor(
+                            vb.tvStatus, com.google.android.material.R.attr.colorOnSurfaceVariant);
         } else if (logsVm.isPaused()) {
             Integer pending = logsVm.getPending().getValue();
             text = getString(R.string.status_paused, pending == null ? 0 : pending);

@@ -20,6 +20,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * Client side of the viewer link. Buffers frames (bounded, oldest dropped first) and keeps
  * reconnecting, so logs produced before the viewer is up are still delivered once it is.
+ * Every connection starts with a fresh token from the viewer, so a viewer reinstall just works.
  */
 public final class TraceConnection {
 
@@ -28,15 +29,19 @@ public final class TraceConnection {
     private static final int CONNECT_TIMEOUT_MS = 1_000;
 
     private final Context appContext;
-    private final String helloFrame;
+    private final String packageName;
+    private final int pid;
+    private final String sdkVersion;
     private final BlockingQueue<String> queue = new ArrayBlockingQueue<>(MAX_BUFFERED);
     private volatile boolean running;
     private volatile Socket socket;
     private Thread thread;
 
-    public TraceConnection(Context appContext, String helloFrame) {
+    public TraceConnection(Context appContext, String packageName, int pid, String sdkVersion) {
         this.appContext = appContext;
-        this.helloFrame = helloFrame;
+        this.packageName = packageName;
+        this.pid = pid;
+        this.sdkVersion = sdkVersion;
     }
 
     public synchronized void start() {
@@ -63,19 +68,23 @@ public final class TraceConnection {
         long backoff = 300;
         int failures = 0;
         while (running) {
-            Socket s = new Socket();
-            try {
-                s.connect(new InetSocketAddress(Protocol.HOST, Protocol.PORT), CONNECT_TIMEOUT_MS);
-                s.setTcpNoDelay(true);
-                socket = s;
-                failures = 0;
-                backoff = 300;
-                pump(s);
-            } catch (IOException e) {
-                // fall through to retry
-            } finally {
-                closeQuietly(s);
-                socket = null;
+            // Asking the provider also starts the viewer's process if it isn't running.
+            String token = TokenClient.fetch(appContext);
+            if (token != null) {
+                Socket s = new Socket();
+                try {
+                    s.connect(new InetSocketAddress(Protocol.HOST, Protocol.PORT), CONNECT_TIMEOUT_MS);
+                    s.setTcpNoDelay(true);
+                    socket = s;
+                    failures = 0;
+                    backoff = 300;
+                    pump(s, Protocol.encodeHello(packageName, pid, sdkVersion, token));
+                } catch (IOException e) {
+                    // fall through to retry
+                } finally {
+                    closeQuietly(s);
+                    socket = null;
+                }
             }
             if (!running) break;
 
@@ -91,7 +100,7 @@ public final class TraceConnection {
         }
     }
 
-    private void pump(Socket s) throws IOException {
+    private void pump(Socket s, String helloFrame) throws IOException {
         BufferedWriter out = new BufferedWriter(
                 new OutputStreamWriter(s.getOutputStream(), StandardCharsets.UTF_8), 16 * 1024);
         out.write(helloFrame);

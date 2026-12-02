@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="action_history_short">History</string>
+    <string name="action_history">Saved sessions</string>
+    <string name="history_title">History</string>
+    <string name="history_save">Save history</string>
+    <string name="history_empty">No saved sessions yet. Logs are saved here while Save history is on.</string>
+    <string name="history_clear_all">Clear all</string>
+    <string name="history_clear_confirm">Delete all saved sessions? This cannot be undone.</string>
+    <string name="history_delete">Delete</string>
+    <string name="history_delete_confirm">Delete this session? This cannot be undone.</string>
+    <string name="history_export_cd">Export session</string>
+    <string name="history_delete_cd">Delete session</string>
+    <plurals name="history_lines">
+        <item quantity="one">%d line</item>
+        <item quantity="other">%d lines</item>
+    </plurals>
+    <string name="archive_title">Saved session \u00B7 %1$s</string>
+    <string name="archive_title_truncated">Saved session \u00B7 %1$s (last %2$d lines)</string>
+    <string name="archive_back">Back to live</string>
+    <string name="status_archive">Saved session</string>
+</resources>

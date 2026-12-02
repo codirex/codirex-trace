@@ -5,6 +5,7 @@ import android.content.pm.ApplicationInfo;
 import android.os.Process;
 import android.util.Log;
 
+import org.codirex.trace.sdk.internal.AnrWatchdog;
 import org.codirex.trace.sdk.internal.LogcatReader;
 import org.codirex.trace.sdk.internal.TraceConnection;
 import org.codirex.trace.sdk.protocol.Protocol;
@@ -21,6 +22,7 @@ public final class Trace {
 
     private static TraceConnection connection;
     private static LogcatReader reader;
+    private static AnrWatchdog anrWatchdog;
 
     private Trace() {}
 
@@ -36,17 +38,21 @@ public final class Trace {
             return;
         }
 
-        String hello = Protocol.encodeHello(app.getPackageName(), Process.myPid(), SDK_VERSION);
-        connection = new TraceConnection(app, hello);
+        connection = new TraceConnection(app, app.getPackageName(), Process.myPid(), SDK_VERSION);
         reader = new LogcatReader(connection::offer);
         connection.start();
         reader.start();
+        // Reports a blocked main thread as a TraceANR error line, which the viewer shows as an ANR event.
+        anrWatchdog = new AnrWatchdog();
+        anrWatchdog.start();
         Log.i(LOG_TAG, "Streaming logcat to the Codirex Trace viewer.");
     }
 
     public static synchronized void stop() {
+        if (anrWatchdog != null) anrWatchdog.stop();
         if (reader != null) reader.stop();
         if (connection != null) connection.stop();
+        anrWatchdog = null;
         reader = null;
         connection = null;
     }

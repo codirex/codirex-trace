@@ -14,8 +14,16 @@ public class MainViewModel extends ViewModel {
 
     public LiveData<String> getServerError() { return repo.serverError(); }
 
-    /** Per-level and total log counts, see {@link LogRepository#levelCounts()}. */
+    /** Per-level, crash/ANR and total log counts, see {@link LogRepository#levelCounts()}. */
     public LiveData<int[]> getLevelCounts() { return repo.levelCounts(); }
+
+    /** Title of the saved session on screen, or null while showing live logs. */
+    public LiveData<String> getArchiveInfo() { return repo.archiveInfo(); }
+
+    public boolean isArchive() { return repo.isArchive(); }
+
+    /** Leave the saved session and go back to the live logs. */
+    public void exitArchive() { repo.exitArchive(); }
 
     public void clearLogs() { repo.clear(); }
 }

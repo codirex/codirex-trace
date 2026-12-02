@@ -8,8 +8,16 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- The token provider checks whether the calling app is debuggable, which needs to see it. This
+         is a sideloaded developer tool, not a Play Store app. -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+
+    <!-- No cloud backup: the app keeps saved logs and the secret behind its connection tokens. -->
     <application
         android:name=".TraceApp"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -34,6 +42,14 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Receives debug logs from apps over a loopback socket" />
         </service>
+
+        <!-- Gives SDK clients the token that authenticates their log stream (see TokenProvider:
+             exported for every client, but only ever returns the caller's own token). -->
+        <provider
+            android:name=".security.TokenProvider"
+            android:authorities="org.codirex.trace.viewer.token"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
 
         <!-- Shares exported log files. -->
         <provider
