@@ -43,6 +43,7 @@ import org.codirex.trace.viewer.data.LogFilter;
 import org.codirex.trace.viewer.data.LogItem;
 import org.codirex.trace.viewer.data.LogRepository;
 import org.codirex.trace.viewer.databinding.ActivityMainBinding;
+import org.codirex.trace.viewer.databinding.SearchOptionsBinding;
 import org.codirex.trace.viewer.export.LogExporter;
 import org.codirex.trace.viewer.service.TraceService;
 import org.codirex.trace.viewer.store.LogStore;
@@ -59,6 +60,7 @@ import org.codirex.trace.viewer.vm.MainViewModel;
 
 import java.text.NumberFormat;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,6 +69,8 @@ public class MainActivity extends AppCompatActivity
         implements LogAdapter.OnLogClickListener, HistorySheet.Host {
 
     private ActivityMainBinding vb;
+    private SearchOptionsBinding searchOptions;
+    private ColorStateList regexTextDefault;
     private LogsViewModel logsVm;
     private MainViewModel mainVm;
 
@@ -78,6 +82,7 @@ public class MainActivity extends AppCompatActivity
     private Chip allChip;
     private Chip eventsChip;
     private final Map<Integer, Chip> quickChips = new LinkedHashMap<>();
+    private final Map<String, Chip> appChips = new LinkedHashMap<>();
     private final NumberFormat numberFormat = NumberFormat.getIntegerInstance();
 
     /** While a saved session is on screen, Back returns to the live logs instead of leaving the app. */
@@ -138,11 +143,6 @@ public class MainActivity extends AppCompatActivity
                     vb.recycler.setPadding(bars.left, 0, bars.right, 0);
                     vb.searchRecycler.setPadding(bars.left, 0, bars.right, bars.bottom);
                     vb.bottomBar.setPadding(bars.left, 0, bars.right, bars.bottom);
-                    vb.archiveBar.setPadding(
-                            vb.archiveBar.getPaddingLeft(),
-                            vb.archiveBar.getPaddingTop(),
-                            vb.archiveBar.getPaddingRight(),
-                            vb.archiveBar.getPaddingBottom());
                     ViewGroup.MarginLayoutParams lp =
                             (ViewGroup.MarginLayoutParams) vb.fabScrollDown.getLayoutParams();
                     lp.bottomMargin = margin;
@@ -170,6 +170,14 @@ public class MainActivity extends AppCompatActivity
 
     private void setUpSearch() {
         vb.searchView.setupWithSearchBar(vb.searchBar);
+
+        // How the text is read: plain, or as a regular expression.
+        searchOptions = SearchOptionsBinding.inflate(getLayoutInflater());
+        regexTextDefault = searchOptions.chipRegex.getTextColors();
+        searchOptions.chipRegex.setOnClickListener(
+                v -> logsVm.setRegex(searchOptions.chipRegex.isChecked()));
+        vb.searchView.addHeaderView(searchOptions.getRoot());
+
         vb.searchView
                 .getEditText()
                 .addTextChangedListener(
@@ -210,12 +218,6 @@ public class MainActivity extends AppCompatActivity
                         vb.bottomBar.setVisibility(View.VISIBLE);
                     }
                 });
-
-        String query = logsVm.getFilterValue().query; // restore after rotation
-        if (!query.isEmpty()) {
-            vb.searchView.setText(query);
-            vb.searchBar.setText(query);
-        }
     }
 
     private void setUpActions() {
@@ -228,7 +230,7 @@ public class MainActivity extends AppCompatActivity
         vb.btnBackToLive.setOnClickListener(v -> mainVm.exitArchive());
     }
 
-    /** Level chips under the search bar; they edit the same filter as the filter sheet. */
+    /** Level, crash/ANR and app chips under the search bar; they edit the same filter as the filter sheet. */
     private void setUpQuickChips() {
         allChip = newQuickChip(getString(R.string.chip_all));
         allChip.setOnClickListener(
@@ -270,6 +272,42 @@ public class MainActivity extends AppCompatActivity
         Chip chip = (Chip) getLayoutInflater().inflate(R.layout.chip_filter, vb.chipsQuick, false);
         chip.setText(text);
         return chip;
+    }
+
+    /** One chip per app that has connected, after the level chips; rebuilt when the list of apps changes. */
+    private void rebuildAppChips(@NonNull List<String> packages) {
+        for (Chip chip : appChips.values()) vb.chipsQuick.removeView(chip);
+        appChips.clear();
+        LogFilter filter = logsVm.getFilterValue();
+        for (Map.Entry<String, String> e : shortNames(packages).entrySet()) {
+            final String pkg = e.getKey();
+            Chip chip = newQuickChip(e.getValue());
+            chip.setChecked(filter.packages.contains(pkg));
+            chip.setOnClickListener(v -> logsVm.setPackage(pkg, chip.isChecked()));
+            vb.chipsQuick.addView(chip);
+            appChips.put(pkg, chip);
+        }
+    }
+
+    /** The last part of each package name ("shop" for com.example.shop), or the full name where that is ambiguous. */
+    private static Map<String, String> shortNames(List<String> packages) {
+        Map<String, Integer> uses = new HashMap<>();
+        for (String p : packages) {
+            String last = lastSegment(p);
+            Integer n = uses.get(last);
+            uses.put(last, n == null ? 1 : n + 1);
+        }
+        Map<String, String> out = new LinkedHashMap<>();
+        for (String p : packages) {
+            String last = lastSegment(p);
+            out.put(p, uses.get(last) > 1 ? p : last);
+        }
+        return out;
+    }
+
+    private static String lastSegment(String packageName) {
+        int dot = packageName.lastIndexOf('.');
+        return dot >= 0 && dot < packageName.length() - 1 ? packageName.substring(dot + 1) : packageName;
     }
 
     /** The Gradle snippet shows the SDK version this viewer ships with, in the log font. */
@@ -353,8 +391,10 @@ public class MainActivity extends AppCompatActivity
                         filter -> {
                             updateFilterAction(filter);
                             bindQuickChips(filter);
+                            syncSearch(filter);
                             updateEmptyState();
                         });
+        logsVm.getPackages().observe(this, this::rebuildAppChips);
         logsVm.getPaused()
                 .observe(
                         this,
@@ -423,7 +463,7 @@ public class MainActivity extends AppCompatActivity
         action.setAlpha(enabled ? 1f : 0.4f);
     }
 
-    /** Highlights the Filters action while level or app filters from the sheet are active. */
+    /** Highlights the Filters action while level, app or tag filters from the sheet are active. */
     private void updateFilterAction(@NonNull LogFilter filter) {
         boolean active = filter.hasSheetFilters();
         vb.actionFiltersPill.setActivated(active);
@@ -461,6 +501,32 @@ public class MainActivity extends AppCompatActivity
             e.getValue().setChecked(filter.isLevelSelected(e.getKey()));
         }
         eventsChip.setChecked(filter.eventsOnly);
+        for (Map.Entry<String, Chip> e : appChips.entrySet()) {
+            e.getValue().setChecked(filter.packages.contains(e.getKey()));
+        }
+    }
+
+    /**
+     * Keeps the search UI in line with the filter: the regex chip shows the mode (and an invalid
+     * pattern), and the search text follows when the filter was replaced (a saved filter).
+     */
+    private void syncSearch(@NonNull LogFilter filter) {
+        if (searchOptions == null) return;
+        Chip regex = searchOptions.chipRegex;
+        regex.setChecked(filter.regex);
+        regex.setText(filter.regexInvalid ? R.string.regex_invalid : R.string.regex);
+        if (filter.regexInvalid) {
+            regex.setTextColor(MaterialColors.getColor(vb.root, androidx.appcompat.R.attr.colorError));
+        } else {
+            regex.setTextColor(regexTextDefault);
+        }
+
+        CharSequence typed = vb.searchView.getText();
+        String shown = typed == null ? "" : typed.toString().trim();
+        if (!shown.equals(filter.query)) {
+            vb.searchView.setText(filter.query);
+            vb.searchBar.setText(filter.query);
+        }
     }
 
     /** Shows how many logs there are per level, in total and for crashes/ANRs on the quick chips. */

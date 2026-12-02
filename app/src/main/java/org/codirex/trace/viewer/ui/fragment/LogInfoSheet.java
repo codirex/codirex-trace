@@ -14,6 +14,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.view.ViewCompat;
 import androidx.fragment.app.FragmentManager;
+import androidx.lifecycle.ViewModelProvider;
 
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
@@ -25,6 +26,7 @@ import org.codirex.trace.viewer.data.LogItem;
 import org.codirex.trace.viewer.databinding.SheetLogInfoBinding;
 import org.codirex.trace.viewer.ui.util.LevelStyle;
 import org.codirex.trace.viewer.ui.util.MonoFont;
+import org.codirex.trace.viewer.vm.LogsViewModel;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -90,6 +92,20 @@ public class LogInfoSheet extends BottomSheetDialogFragment {
         vb.btnCopyMessage.setOnClickListener(v -> copy(getString(R.string.info_message), message));
         vb.btnCopyAll.setOnClickListener(v -> copy(getString(R.string.info_log),
                 String.format(Locale.US, "%s %d-%d %c/%s: %s", time, pid, tid, letter, tag, message)));
+
+        // Shortcuts into the filter: this tag only, or never this tag again.
+        final LogsViewModel vm = new ViewModelProvider(requireActivity()).get(LogsViewModel.class);
+        boolean hasTag = !tag.isEmpty();
+        vb.btnOnlyTag.setEnabled(hasTag);
+        vb.btnHideTag.setEnabled(hasTag);
+        vb.btnOnlyTag.setOnClickListener(v -> {
+            vm.showOnlyTag(tag);
+            dismiss();
+        });
+        vb.btnHideTag.setOnClickListener(v -> {
+            vm.setHiddenTag(tag, true);
+            dismiss();
+        });
     }
 
     @Override
