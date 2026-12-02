@@ -38,8 +38,7 @@ public final class Trace {
             return;
         }
 
-        String hello = Protocol.encodeHello(app.getPackageName(), Process.myPid(), SDK_VERSION);
-        connection = new TraceConnection(app, hello);
+        connection = new TraceConnection(app, app.getPackageName(), Process.myPid(), SDK_VERSION);
         reader = new LogcatReader(connection::offer);
         connection.start();
         reader.start();
