@@ -30,12 +30,23 @@ android {
             isMinifyEnabled = false
         }
     }
+
+    testOptions {
+        unitTests {
+            // android.os.Build and friends are stubs on the JVM; their static fields read as defaults.
+            isReturnDefaultValues = true
+        }
+    }
 }
 
 dependencies {
     // Only for TraceTree. compileOnly: the SDK does not bring Timber along; the class is used only by
     // apps that already have Timber, and is never loaded in the others.
     compileOnly(libs.timber)
+
+    testImplementation(libs.junit)
+    // The org.json in android.jar is a stub on the JVM; the real library makes the wire format testable.
+    testImplementation(libs.json)
 }
 
 mavenPublishing {

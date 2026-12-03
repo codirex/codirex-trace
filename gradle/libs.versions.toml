@@ -2,6 +2,8 @@
 agp = "9.3.1"
 appcompat = "1.7.1"
 constraintlayout = "2.1.2"
+json = "20240303"
+junit = "4.13.2"
 material = "1.14.0"
 room = "2.7.2"
 timber = "5.0.1"
@@ -13,6 +15,8 @@ androidx-constraintlayout = { group = "androidx.constraintlayout", name = "const
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 android-material = { group = "com.google.android.material", name = "material", version.ref = "material" }
+json = { group = "org.json", name = "json", version.ref = "json" }
+junit = { group = "junit", name = "junit", version.ref = "junit" }
 timber = { group = "com.jakewharton.timber", name = "timber", version.ref = "timber" }
 
 [plugins]

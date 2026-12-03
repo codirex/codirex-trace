@@ -13,8 +13,6 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -24,21 +22,39 @@ import java.util.concurrent.TimeUnit;
  */
 public final class TraceConnection {
 
+    /** Gives the token for the next connection attempt; null while the viewer is not available. */
+    interface TokenSource {
+        String fetch();
+    }
+
     private static final int MAX_BUFFERED = 5_000;
     private static final int BATCH = 256;
     private static final int CONNECT_TIMEOUT_MS = 1_000;
 
-    private final Context appContext;
+    private final TokenSource tokens;
+    private final Runnable wakeViewer;
+    private final String host;
+    private final int port;
     private final String packageName;
     private final int pid;
     private final String sdkVersion;
-    private final BlockingQueue<String> queue = new ArrayBlockingQueue<>(MAX_BUFFERED);
+    private final FrameBuffer buffer = new FrameBuffer(MAX_BUFFERED);
     private volatile boolean running;
     private volatile Socket socket;
     private Thread thread;
 
     public TraceConnection(Context appContext, String packageName, int pid, String sdkVersion) {
-        this.appContext = appContext;
+        this(() -> TokenClient.fetch(appContext), () -> ViewerLauncher.tryStart(appContext),
+                Protocol.HOST, Protocol.PORT, packageName, pid, sdkVersion);
+    }
+
+    /** Everything the connection needs from the outside, so it can be exercised against a fake viewer. */
+    TraceConnection(TokenSource tokens, Runnable wakeViewer, String host, int port,
+                    String packageName, int pid, String sdkVersion) {
+        this.tokens = tokens;
+        this.wakeViewer = wakeViewer;
+        this.host = host;
+        this.port = port;
         this.packageName = packageName;
         this.pid = pid;
         this.sdkVersion = sdkVersion;
@@ -60,8 +76,7 @@ public final class TraceConnection {
 
     /** Never blocks the logcat reader: when full, the oldest buffered frame is dropped. */
     public void offer(LogEntry entry) {
-        String frame = Protocol.encodeLog(entry);
-        while (!queue.offer(frame)) queue.poll();
+        buffer.offer(Protocol.encodeLog(entry));
     }
 
     private void loop() {
@@ -69,11 +84,11 @@ public final class TraceConnection {
         int failures = 0;
         while (running) {
             // Asking the provider also starts the viewer's process if it isn't running.
-            String token = TokenClient.fetch(appContext);
+            String token = tokens.fetch();
             if (token != null) {
                 Socket s = new Socket();
                 try {
-                    s.connect(new InetSocketAddress(Protocol.HOST, Protocol.PORT), CONNECT_TIMEOUT_MS);
+                    s.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MS);
                     s.setTcpNoDelay(true);
                     socket = s;
                     failures = 0;
@@ -89,7 +104,7 @@ public final class TraceConnection {
             if (!running) break;
 
             // Wake the viewer on the first failure and then every ~10 attempts.
-            if (failures % 10 == 0) ViewerLauncher.tryStart(appContext);
+            if (failures % 10 == 0) wakeViewer.run();
             failures++;
             try {
                 Thread.sleep(backoff);
@@ -111,14 +126,14 @@ public final class TraceConnection {
         while (running) {
             String first;
             try {
-                first = queue.poll(500, TimeUnit.MILLISECONDS);
+                first = buffer.poll(500, TimeUnit.MILLISECONDS);
             } catch (InterruptedException e) {
                 return;
             }
             if (first == null) continue;
             batch.clear();
             batch.add(first);
-            queue.drainTo(batch, BATCH - 1);
+            buffer.drainTo(batch, BATCH - 1);
             for (String frame : batch) {
                 out.write(frame);
                 out.write('\n');

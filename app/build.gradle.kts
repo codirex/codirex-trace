@@ -82,7 +82,13 @@ android {
         dataBinding = true
         buildConfig = true
     }
-    
+
+    testOptions {
+        unitTests {
+            // android.* classes are stubs on the JVM; the tested code only touches them in passing.
+            isReturnDefaultValues = true
+        }
+    }
 }
 
 dependencies {
@@ -92,4 +98,8 @@ dependencies {
     implementation(libs.android.material)
     implementation(libs.androidx.room.runtime)
     annotationProcessor(libs.androidx.room.compiler)
+
+    testImplementation(libs.junit)
+    // The org.json in android.jar is a stub on the JVM; the real library lets filters and fields be tested.
+    testImplementation(libs.json)
 }
