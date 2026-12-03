@@ -70,7 +70,7 @@ public final class LogExporter {
             out.write("# Codirex Trace export\n");
             out.write("# Exported: " + time.format(now) + "\n");
             out.write("# Lines: " + items.size() + "\n");
-            out.write("# Format: time pid-tid level/tag (app): message\n\n");
+            out.write("# Format: time pid-tid level/tag (app): message  {key=value, ...}\n\n");
 
             Date date = new Date();
             for (LogItem item : items) {
@@ -89,6 +89,11 @@ public final class LogExporter {
                 out.write(item.packageName);
                 out.write("): ");
                 out.write(e.message());
+                if (!e.fields().isEmpty()) { // structured fields from the Trace API
+                    out.write("  {");
+                    out.write(item.fieldsText());
+                    out.write('}');
+                }
                 out.write('\n');
             }
         }

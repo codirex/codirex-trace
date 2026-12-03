@@ -24,6 +24,7 @@ import org.codirex.trace.sdk.model.LogEntry;
 import org.codirex.trace.viewer.R;
 import org.codirex.trace.viewer.data.LogItem;
 import org.codirex.trace.viewer.databinding.SheetLogInfoBinding;
+import org.codirex.trace.viewer.store.FieldsJson;
 import org.codirex.trace.viewer.ui.util.LevelStyle;
 import org.codirex.trace.viewer.ui.util.MonoFont;
 import org.codirex.trace.viewer.vm.LogsViewModel;
@@ -31,13 +32,14 @@ import org.codirex.trace.viewer.vm.LogsViewModel;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.Map;
 
 /** Details of one log line. Carries its own copy of the data so it survives trimming/filtering. */
 public class LogInfoSheet extends BottomSheetDialogFragment {
 
     private static final String TAG = "log_info";
     private static final String ARG_TS = "ts", ARG_PID = "pid", ARG_TID = "tid", ARG_LEVEL = "level",
-            ARG_TAG = "tag", ARG_MSG = "msg", ARG_PKG = "pkg";
+            ARG_TAG = "tag", ARG_MSG = "msg", ARG_PKG = "pkg", ARG_FIELDS = "fields";
 
     private SheetLogInfoBinding vb;
 
@@ -52,6 +54,7 @@ public class LogInfoSheet extends BottomSheetDialogFragment {
         args.putString(ARG_TAG, e.tag());
         args.putString(ARG_MSG, e.message());
         args.putString(ARG_PKG, item.packageName);
+        args.putString(ARG_FIELDS, FieldsJson.encode(e.fields()));
         LogInfoSheet sheet = new LogInfoSheet();
         sheet.setArguments(args);
         sheet.show(fm, TAG);
@@ -74,6 +77,7 @@ public class LogInfoSheet extends BottomSheetDialogFragment {
         long ts = a.getLong(ARG_TS);
         int pid = a.getInt(ARG_PID);
         int tid = a.getInt(ARG_TID);
+        Map<String, String> fields = FieldsJson.decode(a.getString(ARG_FIELDS));
 
         String time = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(new Date(ts));
         char letter = new LogEntry(ts, pid, tid, level, tag, message).levelLetter();
@@ -89,9 +93,29 @@ public class LogInfoSheet extends BottomSheetDialogFragment {
         vb.tvMessage.setTypeface(MonoFont.get());
         vb.tvMessage.setText(message);
 
+        // Structured fields, one "key: value" per line.
+        String fieldsInline = "";
+        if (!fields.isEmpty()) {
+            StringBuilder block = new StringBuilder();
+            StringBuilder inline = new StringBuilder();
+            for (Map.Entry<String, String> f : fields.entrySet()) {
+                if (block.length() > 0) {
+                    block.append('\n');
+                    inline.append(", ");
+                }
+                block.append(f.getKey()).append(": ").append(f.getValue());
+                inline.append(f.getKey()).append('=').append(f.getValue());
+            }
+            fieldsInline = "  {" + inline + "}";
+            vb.llFields.setVisibility(View.VISIBLE);
+            vb.tvFields.setTypeface(MonoFont.get());
+            vb.tvFields.setText(block);
+        }
+
+        final String fieldsSuffix = fieldsInline;
         vb.btnCopyMessage.setOnClickListener(v -> copy(getString(R.string.info_message), message));
         vb.btnCopyAll.setOnClickListener(v -> copy(getString(R.string.info_log),
-                String.format(Locale.US, "%s %d-%d %c/%s: %s", time, pid, tid, letter, tag, message)));
+                String.format(Locale.US, "%s %d-%d %c/%s: %s%s", time, pid, tid, letter, tag, message, fieldsSuffix)));
 
         // Shortcuts into the filter: this tag only, or never this tag again.
         final LogsViewModel vm = new ViewModelProvider(requireActivity()).get(LogsViewModel.class);
