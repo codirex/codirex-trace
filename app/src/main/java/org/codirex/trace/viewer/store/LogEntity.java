@@ -29,6 +29,8 @@ public class LogEntity {
     public int level;
     public String tag;
     public String msg;
+    /** Structured fields as a JSON object (see {@link FieldsJson}); null for most lines. */
+    public String fields;
 
     public static LogEntity from(long sessionId, LogItem item) {
         LogEntry e = item.entry;
@@ -41,10 +43,12 @@ public class LogEntity {
         row.level = e.level();
         row.tag = e.tag();
         row.msg = e.message();
+        row.fields = FieldsJson.encode(e.fields());
         return row;
     }
 
     public LogItem toItem(long id) {
-        return new LogItem(id, packageName, new LogEntry(ts, pid, tid, level, tag == null ? "" : tag, msg == null ? "" : msg));
+        return new LogItem(id, packageName, new LogEntry(ts, pid, tid, level,
+                tag == null ? "" : tag, msg == null ? "" : msg, FieldsJson.decode(fields)));
     }
 }

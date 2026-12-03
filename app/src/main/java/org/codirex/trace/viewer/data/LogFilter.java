@@ -145,7 +145,9 @@ public final class LogFilter {
         if (query.isEmpty()) return true;
         if (regex) {
             if (pattern == null) return true; // not a valid pattern (yet): don't hide everything while typing
-            return pattern.matcher(item.entry.tag()).find() || pattern.matcher(item.entry.message()).find();
+            return pattern.matcher(item.entry.tag()).find()
+                    || pattern.matcher(item.entry.message()).find()
+                    || (!item.entry.fields().isEmpty() && pattern.matcher(item.fieldsText()).find());
         }
         return item.searchText().contains(queryLower);
     }

@@ -4,6 +4,7 @@ import org.codirex.trace.sdk.internal.AnrWatchdog;
 import org.codirex.trace.sdk.model.LogEntry;
 
 import java.util.Locale;
+import java.util.Map;
 
 /** A received log line plus viewer-side metadata. Immutable. */
 public final class LogItem {
@@ -19,6 +20,7 @@ public final class LogItem {
     public final int event;
 
     private String searchText;
+    private String fieldsText;
 
     public LogItem(long id, String packageName, LogEntry entry) {
         this.id = id;
@@ -44,11 +46,27 @@ public final class LogItem {
         return EVENT_NONE;
     }
 
-    /** Lower-cased "tag\nmessage", built lazily and reused by every search. */
+    /** The structured fields as "key=value, key2=value2", or "" when the line has none. Built once. */
+    public String fieldsText() {
+        String s = fieldsText;
+        if (s == null) {
+            StringBuilder sb = new StringBuilder();
+            for (Map.Entry<String, String> e : entry.fields().entrySet()) {
+                if (sb.length() > 0) sb.append(", ");
+                sb.append(e.getKey()).append('=').append(e.getValue());
+            }
+            s = sb.toString();
+            fieldsText = s;
+        }
+        return s;
+    }
+
+    /** Lower-cased "tag\nmessage\nfields", built lazily and reused by every search. */
     public String searchText() {
         String s = searchText;
         if (s == null) {
-            s = (entry.tag() + '\n' + entry.message()).toLowerCase(Locale.ROOT);
+            String fields = entry.fields().isEmpty() ? "" : "\n" + fieldsText();
+            s = (entry.tag() + '\n' + entry.message() + fields).toLowerCase(Locale.ROOT);
             searchText = s;
         }
         return s;

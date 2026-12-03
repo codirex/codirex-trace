@@ -1,6 +1,9 @@
 package org.codirex.trace.viewer.ui.adapter;
 
 import android.content.Context;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -116,9 +119,21 @@ public class LogAdapter extends RecyclerView.Adapter<LogAdapter.LogViewHolder> {
             }
 
             vb.tvMessage.setTypeface(MonoFont.get());
-            vb.tvMessage.setText(e.message());
+            vb.tvMessage.setText(messageWithFields(item));
             vb.tvInfo.setText(String.format(Locale.US, "%s \u00B7 %s \u00B7 %s",
                     TIME.format(new Date(e.timestampMillis())), e.tag(), item.packageName));
+        }
+
+        /** The message, followed by its structured fields in a muted color (when it has any). */
+        private CharSequence messageWithFields(LogItem item) {
+            String message = item.entry.message();
+            if (item.entry.fields().isEmpty()) return message;
+            SpannableStringBuilder text = new SpannableStringBuilder(message).append("  ");
+            int start = text.length();
+            text.append('{').append(item.fieldsText()).append('}');
+            text.setSpan(new ForegroundColorSpan(vb.tvInfo.getCurrentTextColor()), start, text.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            return text;
         }
     }
 }
