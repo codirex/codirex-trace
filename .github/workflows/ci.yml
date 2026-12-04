@@ -1,6 +1,7 @@
 name: CI
 
-# Builds the viewer on every push (main included) and pull request, so changes are checked without cutting a release.
+# Builds the viewer, runs the unit tests and lint on every push (main included) and pull request, so
+# changes are checked without cutting a release.
 on:
   push:
   pull_request:
@@ -15,7 +16,7 @@ permissions:
 
 jobs:
   build:
-    name: Build viewer (debug) + lint
+    name: Test, build viewer (debug) + lint
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -32,6 +33,19 @@ jobs:
 
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+
+      - name: Unit tests (SDK and viewer)
+        run: ./gradlew :trace-sdk:testDebugUnitTest :app:testDebugUnitTest
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            **/build/reports/tests/
+            **/build/test-results/
+          if-no-files-found: ignore
 
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug
