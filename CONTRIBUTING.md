@@ -10,11 +10,11 @@ Thanks for helping out! This guide covers how to build the project, how to send 
 | `trace-gradle-plugin` | Gradle plugin (`org.codirex.trace`) that adds the SDK to `debugImplementation` |
 | `app` | The viewer app that receives, shows, filters and exports the logs |
 
-The SDK and the viewer share the wire format in `org.codirex.trace.sdk.protocol.Protocol`. If you change it, bump `Protocol.VERSION` and keep the viewer able to read older SDKs where possible.
+The SDK and the viewer share the wire format in `org.codirex.trace.sdk.protocol.Protocol`. If you change it, bump `Protocol.VERSION`. The viewer turns away SDKs that don't authenticate (protocol 1) unless `ALLOW_LEGACY_CLIENTS` in `TraceService` is switched on, so a change that older SDKs can't speak needs a deliberate decision, and a release order: SDK first, then the viewer.
 
 ## Building
 
-You need JDK 17 and the Android SDK. The Gradle wrapper does the rest.
+You need JDK 17 (JDK 21 if you run lint, whose parser needs the Java 21 API) and the Android SDK. The Gradle wrapper does the rest.
 
 ```bash
 ./gradlew :app:assembleDebug              # viewer app
@@ -34,12 +34,29 @@ CODIREX_KEY_ALIAS=...
 CODIREX_KEY_PASSWORD=...
 ```
 
+## Tests
+
+```bash
+./gradlew :trace-sdk:testDebugUnitTest :app:testDebugUnitTest
+```
+
+They run on the JVM, no device needed:
+
+- **SDK:** the wire protocol (round trips, field limits, the hello frame), the logcat parser, the de-duplication of lines the Trace API mirrors to logcat, the frame buffer, and the link to the viewer (hello and token, ordered delivery, dropping the oldest frames while the viewer is away, reconnecting) against a fake viewer on localhost.
+- **Viewer:** the filters (levels, apps, tags, hidden tags, plain and regex search, crash/ANR, saved filters), crash and ANR detection, the per-connection rate limiter and the fields JSON.
+
+What they can't cover is anything that needs Android itself (the token provider, the service, the database, the screens): check those on a device.
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs the unit tests, builds the debug APK and runs lint on every push and pull request, and attaches the debug APK to the run.
+
+When you fix a bug in code the tests cover, add a test that fails without the fix.
+
 ## Sending changes
 
 1. Fork the repo and create a branch from `main`.
 2. Keep each pull request focused on one change.
 3. Match the existing style: Java 17, small classes, comments that explain *why*.
-4. Test on a real device or emulator: run an app with the SDK and check the logs reach the viewer.
+4. Run the unit tests, and try the change on a real device or emulator: run an app with the SDK and check the logs reach the viewer.
 5. Open a pull request describing what changed and why. Screenshots help for UI changes.
 
 For bugs, please include your Android version, device, and the SDK and viewer versions.
