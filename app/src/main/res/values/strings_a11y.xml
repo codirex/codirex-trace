@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_crash">Crash</string>
+    <string name="a11y_anr">ANR</string>
+    <string name="state_active">Active</string>
+    <string name="state_paused">Paused</string>
+</resources>

@@ -20,7 +20,11 @@ public final class LevelStyle {
 
     private static final int[] COLORS = new int[8];
     private static final ColorStateList[] TINTS = new ColorStateList[8];
-    /** Level colors tuned to stay readable on a light / dark surface. */
+    /**
+     * Level colors for text and icons. Each one keeps at least 4.5:1 contrast on its own 16% tint over
+     * the app's backgrounds (checked by LevelStyleContrastTest), which is why the light ones are darker
+     * than the usual Material hues.
+     */
     private static final int[] FG_LIGHT = new int[8];
     private static final int[] FG_DARK = new int[8];
     private static final ColorStateList[][] SOFT = new ColorStateList[2][8];
@@ -34,18 +38,18 @@ public final class LevelStyle {
         COLORS[LogEntry.ASSERT] = 0xFF8E24AA;
         for (int i = LogEntry.VERBOSE; i <= LogEntry.ASSERT; i++) TINTS[i] = ColorStateList.valueOf(COLORS[i]);
 
-        FG_LIGHT[LogEntry.VERBOSE] = 0xFF64748B;
-        FG_LIGHT[LogEntry.DEBUG] = 0xFF2563EB;
-        FG_LIGHT[LogEntry.INFO] = 0xFF15803D;
-        FG_LIGHT[LogEntry.WARN] = 0xFFB45309;
-        FG_LIGHT[LogEntry.ERROR] = 0xFFDC2626;
+        FG_LIGHT[LogEntry.VERBOSE] = 0xFF546175;
+        FG_LIGHT[LogEntry.DEBUG] = 0xFF2157CF;
+        FG_LIGHT[LogEntry.INFO] = 0xFF126E34;
+        FG_LIGHT[LogEntry.WARN] = 0xFF9B4708;
+        FG_LIGHT[LogEntry.ERROR] = 0xFF9E1B1B;
         FG_LIGHT[LogEntry.ASSERT] = 0xFF7E22CE;
 
         FG_DARK[LogEntry.VERBOSE] = 0xFF94A3B8;
         FG_DARK[LogEntry.DEBUG] = 0xFF60A5FA;
         FG_DARK[LogEntry.INFO] = 0xFF4ADE80;
         FG_DARK[LogEntry.WARN] = 0xFFFBBF24;
-        FG_DARK[LogEntry.ERROR] = 0xFFF87171;
+        FG_DARK[LogEntry.ERROR] = 0xFFF98D8D;
         FG_DARK[LogEntry.ASSERT] = 0xFFC084FC;
     }
 
@@ -64,9 +68,14 @@ public final class LevelStyle {
 
     public static ColorStateList tint(int level) { return TINTS[clamp(level)]; }
 
+    /** Level color for text and icons on the light or the dark surfaces. */
+    public static int fg(boolean night, int level) {
+        return (night ? FG_DARK : FG_LIGHT)[clamp(level)];
+    }
+
     /** Level color for text and icons, matched to the current light/dark mode. */
     public static int fg(Context c, int level) {
-        return (isNight(c) ? FG_DARK : FG_LIGHT)[clamp(level)];
+        return fg(isNight(c), level);
     }
 
     /** Soft (16%) fill for the level badge. Cached per mode and level. */

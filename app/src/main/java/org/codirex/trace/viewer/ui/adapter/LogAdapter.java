@@ -14,6 +14,7 @@ import androidx.core.view.ViewCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.codirex.trace.sdk.model.LogEntry;
+import org.codirex.trace.viewer.R;
 import org.codirex.trace.viewer.data.LogItem;
 import org.codirex.trace.viewer.databinding.ItemLogBinding;
 import org.codirex.trace.viewer.ui.util.LevelStyle;
@@ -103,6 +104,7 @@ public class LogAdapter extends RecyclerView.Adapter<LogAdapter.LogViewHolder> {
             LogEntry e = item.entry;
             Context ctx = vb.getRoot().getContext();
             int level = e.level();
+            String time = TIME.format(new Date(e.timestampMillis()));
             vb.tvLevel.setText(String.valueOf(e.levelLetter()));
             vb.tvLevel.setTextColor(LevelStyle.fg(ctx, level));
             ViewCompat.setBackgroundTintList(vb.vLevelBg, LevelStyle.softTint(ctx, level));
@@ -120,8 +122,23 @@ public class LogAdapter extends RecyclerView.Adapter<LogAdapter.LogViewHolder> {
 
             vb.tvMessage.setTypeface(MonoFont.get());
             vb.tvMessage.setText(messageWithFields(item));
-            vb.tvInfo.setText(String.format(Locale.US, "%s \u00B7 %s \u00B7 %s",
-                    TIME.format(new Date(e.timestampMillis())), e.tag(), item.packageName));
+            vb.tvInfo.setText(String.format(Locale.US, "%s \u00B7 %s \u00B7 %s", time, e.tag(), item.packageName));
+            vb.getRoot().setContentDescription(describe(ctx, item, time));
+        }
+
+        /**
+         * What a screen reader says for the row: the level by name (not just a letter), whether it is
+         * part of a crash or an ANR (the bar and the wash are only colors), then the line itself.
+         */
+        private static String describe(Context ctx, LogItem item, String time) {
+            LogEntry e = item.entry;
+            StringBuilder text = new StringBuilder();
+            if (item.event == LogItem.EVENT_CRASH) text.append(ctx.getString(R.string.a11y_crash)).append(". ");
+            else if (item.event == LogItem.EVENT_ANR) text.append(ctx.getString(R.string.a11y_anr)).append(". ");
+            text.append(LevelStyle.name(e.level())).append(". ").append(e.message());
+            if (!e.fields().isEmpty()) text.append(". ").append(item.fieldsText());
+            text.append(". ").append(time).append(", ").append(e.tag()).append(", ").append(item.packageName);
+            return text.toString();
         }
 
         /** The message, followed by its structured fields in a muted color (when it has any). */

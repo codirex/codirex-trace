@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Redesign palette (light). Night variants live in values-night/colors_trace.xml. -->
+<!-- Redesign palette (light). Night variants live in values-night/colors_trace.xml.
+     Text and level colors are checked for WCAG AA contrast (4.5:1) against the surfaces they sit on;
+     see LevelStyleContrastTest before changing any of them. -->
 <resources>
-    <color name="trace_primary">#0F766E</color>
+    <color name="trace_primary">#0E716A</color>
     <color name="trace_on_primary">#FFFFFF</color>
     <color name="trace_primary_container">#CDF5EE</color>
     <color name="trace_on_primary_container">#0A4F49</color>
     <color name="trace_secondary_container">#CDF5EE</color>
-    <color name="trace_on_secondary_container">#0F766E</color>
+    <color name="trace_on_secondary_container">#0E716A</color>
     <color name="trace_background">#F4F6F9</color>
     <color name="trace_surface">#F4F6F9</color>
     <color name="trace_on_surface">#10151C</color>
@@ -18,5 +20,5 @@
     <color name="trace_surface_container">#FFFFFF</color>
     <color name="trace_surface_high">#E9EDF2</color>
     <color name="trace_surface_highest">#E1E6EC</color>
-    <color name="trace_live">#16A34A</color>
+    <color name="trace_live">#0F6D32</color>
 </resources>

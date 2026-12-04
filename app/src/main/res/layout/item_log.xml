@@ -20,6 +20,7 @@
         android:layout_marginStart="-16dp"
         android:layout_marginTop="-8dp"
         android:layout_marginBottom="-8dp"
+        android:importantForAccessibility="no"
         android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -40,13 +41,17 @@
             android:layout_height="match_parent"
             android:background="@drawable/bg_level_badge" />
 
-        <!-- level letter: V, D, I, W, E, A -->
+        <!-- level letter: V, D, I, W, E, A. Shrinks to fit when the system font is very large. -->
         <TextView
             android:id="@+id/tv_level"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:autoSizeMaxTextSize="12sp"
+            android:autoSizeMinTextSize="8sp"
+            android:autoSizeStepGranularity="1sp"
+            android:autoSizeTextType="uniform"
             android:gravity="center"
-            android:textSize="12sp"
+            android:maxLines="1"
             android:textStyle="bold" />
     </FrameLayout>
 
