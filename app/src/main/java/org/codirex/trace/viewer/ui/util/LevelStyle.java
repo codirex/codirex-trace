@@ -22,8 +22,8 @@ public final class LevelStyle {
     private static final ColorStateList[] TINTS = new ColorStateList[8];
     /**
      * Level colors for text and icons. Each one keeps at least 4.5:1 contrast on its own 16% tint over
-     * the app's backgrounds (checked by LevelStyleContrastTest), which is why the light ones are darker
-     * than the usual Material hues.
+     * the app's backgrounds, also inside the washes of error, crash and ANR rows (checked by
+     * LevelStyleContrastTest), which is why the light ones are darker than the usual Material hues.
      */
     private static final int[] FG_LIGHT = new int[8];
     private static final int[] FG_DARK = new int[8];
@@ -43,14 +43,14 @@ public final class LevelStyle {
         FG_LIGHT[LogEntry.INFO] = 0xFF126E34;
         FG_LIGHT[LogEntry.WARN] = 0xFF9B4708;
         FG_LIGHT[LogEntry.ERROR] = 0xFF9E1B1B;
-        FG_LIGHT[LogEntry.ASSERT] = 0xFF7E22CE;
+        FG_LIGHT[LogEntry.ASSERT] = 0xFF7620C2;
 
         FG_DARK[LogEntry.VERBOSE] = 0xFF94A3B8;
         FG_DARK[LogEntry.DEBUG] = 0xFF60A5FA;
         FG_DARK[LogEntry.INFO] = 0xFF4ADE80;
         FG_DARK[LogEntry.WARN] = 0xFFFBBF24;
-        FG_DARK[LogEntry.ERROR] = 0xFFF98D8D;
-        FG_DARK[LogEntry.ASSERT] = 0xFFC084FC;
+        FG_DARK[LogEntry.ERROR] = 0xFFFA9A9A;
+        FG_DARK[LogEntry.ASSERT] = 0xFFC58EFC;
     }
 
     private LevelStyle() {}
