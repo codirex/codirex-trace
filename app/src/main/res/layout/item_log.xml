@@ -41,18 +41,20 @@
             android:layout_height="match_parent"
             android:background="@drawable/bg_level_badge" />
 
-        <!-- level letter: V, D, I, W, E, A. Shrinks to fit when the system font is very large. -->
+        <!-- level letter: V, D, I, W, E, A. Shrinks to fit when the system font is very large
+             (app: attributes, so it works below API 26 too). -->
         <TextView
             android:id="@+id/tv_level"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:autoSizeMaxTextSize="12sp"
-            android:autoSizeMinTextSize="8sp"
-            android:autoSizeStepGranularity="1sp"
-            android:autoSizeTextType="uniform"
             android:gravity="center"
             android:maxLines="1"
-            android:textStyle="bold" />
+            android:textSize="12sp"
+            android:textStyle="bold"
+            app:autoSizeMaxTextSize="12sp"
+            app:autoSizeMinTextSize="8sp"
+            app:autoSizeStepGranularity="1sp"
+            app:autoSizeTextType="uniform" />
     </FrameLayout>
 
     <TextView
