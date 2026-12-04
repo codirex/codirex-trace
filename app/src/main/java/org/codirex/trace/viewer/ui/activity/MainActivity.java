@@ -228,6 +228,13 @@ public class MainActivity extends AppCompatActivity
         vb.actionClear.setOnClickListener(v -> mainVm.clearLogs());
         vb.btnAbout.setOnClickListener(v -> AboutSheet.show(getSupportFragmentManager()));
         vb.btnBackToLive.setOnClickListener(v -> mainVm.exitArchive());
+
+        // Screen readers and voice control use the name on screen: the label under the icon.
+        vb.actionFilters.setContentDescription(getString(R.string.action_filters));
+        vb.actionHistory.setContentDescription(getString(R.string.action_history_short));
+        // Announce it when a saved session replaces the live logs.
+        ViewCompat.setAccessibilityLiveRegion(
+                vb.tvArchiveTitle, ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE);
     }
 
     /** Level, crash/ANR and app chips under the search bar; they edit the same filter as the filter sheet. */
@@ -282,6 +289,7 @@ public class MainActivity extends AppCompatActivity
         for (Map.Entry<String, String> e : shortNames(packages).entrySet()) {
             final String pkg = e.getKey();
             Chip chip = newQuickChip(e.getValue());
+            chip.setContentDescription(pkg); // the full package name, even where the chip shows a short one
             chip.setChecked(filter.packages.contains(pkg));
             chip.setOnClickListener(v -> logsVm.setPackage(pkg, chip.isChecked()));
             vb.chipsQuick.addView(chip);
@@ -467,6 +475,8 @@ public class MainActivity extends AppCompatActivity
     private void updateFilterAction(@NonNull LogFilter filter) {
         boolean active = filter.hasSheetFilters();
         vb.actionFiltersPill.setActivated(active);
+        // The highlight is only a color; this is what a screen reader says.
+        ViewCompat.setStateDescription(vb.actionFilters, active ? getString(R.string.state_active) : null);
         int attr =
                 active
                         ? com.google.android.material.R.attr.colorOnSecondaryContainer
@@ -485,6 +495,7 @@ public class MainActivity extends AppCompatActivity
                 paused ? R.string.action_resume_short : R.string.action_pause_short);
         vb.actionPause.setContentDescription(
                 getString(paused ? R.string.action_resume : R.string.action_pause));
+        ViewCompat.setStateDescription(vb.actionPause, paused ? getString(R.string.state_paused) : null);
         int attr =
                 paused
                         ? com.google.android.material.R.attr.colorOnSecondaryContainer
