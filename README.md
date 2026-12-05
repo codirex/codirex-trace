@@ -53,7 +53,7 @@ pluginManagement {
 // app/build.gradle.kts
 plugins {
     id("com.android.application")
-    id("org.codirex.trace") version "1.0.0"
+    id("org.codirex.trace") version "1.1.0"
 }
 ```
 
@@ -63,13 +63,13 @@ The plugin adds `trace-sdk` to `debugImplementation` for you. Applying it to any
 
 ```kotlin
 dependencies {
-    debugImplementation("org.codirex.trace:trace-sdk:1.0.0")
+    debugImplementation("org.codirex.trace:trace-sdk:1.1.0")
 }
 ```
 
 **3. Run your debug build.** Open the viewer and your logs appear. No code changes needed.
 
-> Authentication, ANR detection and structured logs (below) need an SDK newer than 1.0.0, and a viewer of the same generation. A viewer with authentication turned on rejects older SDKs and says so in its log list.
+> Authentication, ANR detection and structured logs (below) need SDK 1.1.0 or newer, together with a viewer of the same generation. A viewer with authentication turned on rejects older SDKs and says so in its log list, so update both.
 
 ## SDK details
 
@@ -132,7 +132,7 @@ Every connection is also rate limited (3,000 lines per second, bursts up to 6,00
 - Auto-scroll with a "jump to latest" button
 - Export and share logs as a `.txt` file
 - Keeps up to 50,000 logs in memory, trimming the oldest
-- Light and dark themes
+- Light and dark themes, with text colors checked for WCAG AA contrast, and screen reader labels
 
 ## Requirements
 
